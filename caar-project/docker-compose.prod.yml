@@ -1,0 +1,10 @@
+services:
+  backend:
+    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
