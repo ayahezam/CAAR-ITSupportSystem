@@ -1,0 +1,122 @@
+from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+from django.db import models
+
+
+class Poste(models.Model):
+    code_poste = models.AutoField(primary_key=True)
+    lib_poste = models.CharField(max_length=100)  # e.g. Administrateur, Conseiller, Stagiaire
+
+    class Meta:
+        db_table = "poste"
+
+    def __str__(self):
+        return self.lib_poste
+
+
+class Affectation(models.Model):
+    class Type(models.TextChoices):
+        AGENCE_DIRECTE = "agence directe", "Agence directe"
+        DEPARTEMENT = "departement", "Departement"
+        AGENCE_INDIRECTE = "agence indirecte", "Agence indirecte"
+
+    code_affectation = models.AutoField(primary_key=True)
+    lib_affectation = models.CharField(max_length=150)
+    type_affectation = models.CharField(max_length=30, choices=Type.choices)
+
+    class Meta:
+        db_table = "affectation"
+
+    def __str__(self):
+        return self.lib_affectation
+
+
+class Bureau(models.Model):
+    code_bureau = models.AutoField(primary_key=True)
+    nom_bureau = models.CharField(max_length=100)  # e.g. Bureau 12, Open Space, Salle Serveur
+    affectation = models.ForeignKey(Affectation, on_delete=models.CASCADE, db_column="code_affectation")
+
+    class Meta:
+        db_table = "bureau"
+
+    def __str__(self):
+        return self.nom_bureau
+
+
+class EmployeManager(BaseUserManager):
+    def create_user(self, matricule, email_entreprise, nom, prenom, password=None, **extra):
+        if not email_entreprise:
+            raise ValueError("Email is required")
+        user = self.model(
+            matricule=matricule,
+            email_entreprise=self.normalize_email(email_entreprise),
+            nom=nom,
+            prenom=prenom,
+            **extra,
+        )
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(self, matricule, email_entreprise, nom, prenom, password=None, **extra):
+        extra.setdefault("is_staff", True)
+        extra.setdefault("is_superuser", True)
+        return self.create_user(matricule, email_entreprise, nom, prenom, password, **extra)
+
+
+class Employe(AbstractBaseUser, PermissionsMixin):
+    class Statut(models.TextChoices):
+        ACTIF = "A", "Actif"
+        INACTIF = "I", "Inactif"
+
+    matricule = models.CharField(max_length=7, primary_key=True)
+    email_entreprise = models.EmailField(unique=True)
+    nom = models.CharField(max_length=100)
+    prenom = models.CharField(max_length=100)
+    statut = models.CharField(max_length=1, choices=Statut.choices, default=Statut.ACTIF)
+
+    poste = models.ForeignKey(Poste, on_delete=models.SET_NULL, null=True, db_column="code_poste")
+    affectation = models.ForeignKey(Affectation, on_delete=models.SET_NULL, null=True, db_column="code_affectation")
+    bureau = models.ForeignKey(
+        Bureau, on_delete=models.SET_NULL, null=True, blank=True, db_column="code_bureau"
+    )
+
+    is_staff = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+
+    objects = EmployeManager()
+
+    USERNAME_FIELD = "email_entreprise"
+    REQUIRED_FIELDS = ["matricule", "nom", "prenom"]
+
+    class Meta:
+        db_table = "employe"
+
+    def __str__(self):
+        return f"{self.prenom} {self.nom} ({self.matricule})"
+
+
+class HistoriqueAffectation(models.Model):
+    employe = models.ForeignKey(Employe, on_delete=models.CASCADE, db_column="matricule")
+    affectation = models.ForeignKey(Affectation, on_delete=models.CASCADE, db_column="code_affectation")
+    date_affectation = models.DateField()
+
+    class Meta:
+        db_table = "historique_affectation"
+
+
+class HistoriquePoste(models.Model):
+    employe = models.ForeignKey(Employe, on_delete=models.CASCADE, db_column="matricule")
+    poste = models.ForeignKey(Poste, on_delete=models.CASCADE, db_column="code_poste")
+    date_poste = models.DateField()
+
+    class Meta:
+        db_table = "historique_poste"
+
+
+class HistoriqueBureau(models.Model):
+    employe = models.ForeignKey(Employe, on_delete=models.CASCADE, db_column="matricule")
+    bureau = models.ForeignKey(Bureau, on_delete=models.CASCADE, db_column="code_bureau")
+    date_bureau = models.DateField()
+
+    class Meta:
+        db_table = "historique_bureau"
