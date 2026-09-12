@@ -1,4 +1,0 @@
--r base.txt
-django-extensions
-pytest
-pytest-django

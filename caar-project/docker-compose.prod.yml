@@ -1,10 +1,29 @@
 services:
+  db:
+    ports: []   # never expose the database outside the docker network in production
+
   backend:
-    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000
+    build:
+      context: ./backend
+      args:
+        REQUIREMENTS_FILE: requirements/prod.txt
+    env_file: .env
+    environment:
+      - DJANGO_SETTINGS_MODULE=config.settings.prod
+    volumes: []  # code is baked into the image in prod, not bind-mounted
+    command: ["/app/entrypoint.sh"]
 
   nginx:
     image: nginx:1.27-alpine
+    restart: unless-stopped
     depends_on:
       - backend
     ports:
       - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - static_volume:/app/staticfiles:ro
+
+volumes:
+  static_volume:
