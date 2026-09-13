@@ -76,7 +76,7 @@ class Employe(AbstractBaseUser, PermissionsMixin):
 
     poste = models.ForeignKey(Poste, on_delete=models.SET_NULL, null=True, db_column="code_poste")
     affectation = models.ForeignKey(Affectation, on_delete=models.SET_NULL, null=True, db_column="code_affectation")
-    bureau = models.ForeignKey(
+    bureau = models.OneToOneField(
         Bureau, on_delete=models.SET_NULL, null=True, blank=True, db_column="code_bureau"
     )
 
