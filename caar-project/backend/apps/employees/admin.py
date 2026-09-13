@@ -1,29 +1,12 @@
-from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
 from .models import Affectation, Bureau, Employe, HistoriqueAffectation, HistoriqueBureau, HistoriquePoste, Poste
 
 
-class EmployeAdminForm(forms.ModelForm):
-    class Meta:
-        model = Employe
-        fields = "__all__"
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        affectation_id = self.instance.affectation_id if self.instance and self.instance.pk else None
-        if affectation_id:
-            self.fields["bureau"].queryset = Bureau.objects.filter(affectation_id=affectation_id)
-        else:
-            self.fields["bureau"].queryset = Bureau.objects.none()
-            self.fields["bureau"].help_text = "Choisissez et enregistrez l'affectation d'abord."
-
-
 @admin.register(Employe)
 class EmployeAdmin(UserAdmin):
     model = Employe
-    form = EmployeAdminForm
     list_display = ("matricule", "nom", "prenom", "email_entreprise", "poste", "affectation", "is_staff")
     list_filter = ("statut", "is_staff", "affectation")
     search_fields = ("matricule", "nom", "prenom", "email_entreprise")

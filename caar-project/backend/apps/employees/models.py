@@ -1,5 +1,6 @@
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
+from smart_selects.db_fields import ChainedForeignKey
 
 
 class Poste(models.Model):
@@ -76,8 +77,18 @@ class Employe(AbstractBaseUser, PermissionsMixin):
 
     poste = models.ForeignKey(Poste, on_delete=models.SET_NULL, null=True, db_column="code_poste")
     affectation = models.ForeignKey(Affectation, on_delete=models.SET_NULL, null=True, db_column="code_affectation")
-    bureau = models.OneToOneField(
-        Bureau, on_delete=models.SET_NULL, null=True, blank=True, db_column="code_bureau"
+    bureau = ChainedForeignKey(
+        Bureau,
+        chained_field="affectation",
+        chained_model_field="affectation",
+        show_all=False,
+        auto_choose=False,
+        sort=True,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        unique=True,
+        db_column="code_bureau",
     )
 
     is_staff = models.BooleanField(default=False)
@@ -101,6 +112,7 @@ class Employe(AbstractBaseUser, PermissionsMixin):
             raise ValidationError(
                 {"bureau": "Ce bureau appartient a une autre affectation que celle de l'employe."}
             )
+
 
 class HistoriqueAffectation(models.Model):
     employe = models.ForeignKey(Employe, on_delete=models.CASCADE, db_column="matricule")

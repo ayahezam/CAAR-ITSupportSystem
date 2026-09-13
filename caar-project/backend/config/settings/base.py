@@ -20,6 +20,7 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     "corsheaders",
     "django_filters",
+    "smart_selects",
 
     "apps.employees",
     "apps.inventory",
