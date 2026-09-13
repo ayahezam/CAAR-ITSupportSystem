@@ -35,6 +35,15 @@ class EmployeSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["matricule", "is_staff"]
 
+        def validate(self, attrs):
+            affectation = attrs.get("affectation") or getattr(self.instance, "affectation", None)
+            bureau = attrs.get("bureau") if "bureau" in attrs else getattr(self.instance, "bureau", None)
+            if bureau and affectation and bureau.affectation_id != affectation.pk:
+                raise serializers.ValidationError(
+                    {"bureau": "Ce bureau appartient a une autre affectation que celle de l'employe."}
+                )
+            return attrs
+
 
 class EmployeMeSerializer(EmployeSerializer):
     """Same shape, used for GET /employees/me/ -- kept separate so it's easy

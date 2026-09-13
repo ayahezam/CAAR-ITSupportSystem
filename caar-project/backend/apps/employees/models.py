@@ -94,6 +94,13 @@ class Employe(AbstractBaseUser, PermissionsMixin):
     def __str__(self):
         return f"{self.prenom} {self.nom} ({self.matricule})"
 
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.bureau_id and self.affectation_id and self.bureau.affectation_id != self.affectation_id:
+            raise ValidationError(
+                {"bureau": "Ce bureau appartient a une autre affectation que celle de l'employe."}
+            )
 
 class HistoriqueAffectation(models.Model):
     employe = models.ForeignKey(Employe, on_delete=models.CASCADE, db_column="matricule")
