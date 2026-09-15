@@ -1,11 +1,12 @@
 from django.core.exceptions import ValidationError
 from django.db import models
+from smart_selects.db_fields import ChainedForeignKey
 
 
 class TypeEquipement(models.Model):
     code_type = models.AutoField(primary_key=True)
-    nom_type = models.CharField(max_length=100, unique=True)  # PC, Imprimante, Switch Reseau
-    champs_requis = models.JSONField()  # e.g. ["ram", "cpu", "disque"]
+    nom_type = models.CharField(max_length=100, unique=True)
+    champs_requis = models.JSONField()
 
     class Meta:
         db_table = "type_equipement"
@@ -20,13 +21,19 @@ class Equipement(models.Model):
     type_equipement = models.ForeignKey(TypeEquipement, on_delete=models.PROTECT, db_column="code_type")
     caracteristiques = models.JSONField(null=True, blank=True)
 
-    # Equipment is always owned by a specific room now -- no more "bulk, department-level"
-    # equipment without a bureau. An equipment's affectation is reachable via bureau.affectation
-    # (see the affectation_id property below) -- there is no separate stored column for it.
-    bureau = models.ForeignKey("employees.Bureau", on_delete=models.PROTECT, db_column="code_bureau")
+    bureau = ChainedForeignKey(
+        "employees.Bureau",
+        chained_field="affectation",
+        chained_model_field="affectation",
+        show_all=False,
+        auto_choose=False,
+        sort=True,
+        on_delete=models.PROTECT,
+        db_column="code_bureau",
+    )
 
     date_acquisition = models.DateField()
-    statut = models.CharField(max_length=50)  # Fonctionnel, En Panne
+    statut = models.CharField(max_length=50)
     quantite = models.PositiveIntegerField()
 
     class Meta:
@@ -51,11 +58,5 @@ class Equipement(models.Model):
 
     @property
     def affectation_id(self):
-        """The department this equipment belongs to, derived from its bureau.
-
-        IMPORTANT: this is a Python property, not a real database column. You can
-        use equipement.affectation_id on a loaded instance, but you CANNOT filter a
-        queryset with it (Equipement.objects.filter(affectation_id=...) will error) --
-        use bureau__affectation_id instead for queryset filtering.
-        """
+        """The department this equipment belongs to, derived from its bureau."""
         return self.bureau.affectation_id
