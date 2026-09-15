@@ -12,17 +12,17 @@ class TypeEquipementSerializer(serializers.ModelSerializer):
 class EquipementSerializer(serializers.ModelSerializer):
     location_label = serializers.CharField(read_only=True)
     type_nom = serializers.CharField(source="type_equipement.nom_type", read_only=True)
+    affectation_lib = serializers.CharField(source="bureau.affectation.lib_affectation", read_only=True)
 
     class Meta:
         model = Equipement
         fields = [
             "num_inventaire", "designation", "type_equipement", "type_nom",
-            "caracteristiques", "affectation", "bureau", "location_label",
+            "caracteristiques", "bureau", "affectation_lib", "location_label",
             "date_acquisition", "statut", "quantite",
         ]
 
     def validate(self, attrs):
-        # mirrors Equipement.clean() so the champs_requis check applies on create/update via the API too
         type_eq = attrs.get("type_equipement") or getattr(self.instance, "type_equipement", None)
         caracteristiques = attrs.get("caracteristiques", getattr(self.instance, "caracteristiques", None))
         if type_eq:

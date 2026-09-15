@@ -13,7 +13,6 @@ class Poste(models.Model):
     def __str__(self):
         return self.lib_poste
 
-
 class Affectation(models.Model):
     class Type(models.TextChoices):
         AGENCE_DIRECTE = "agence directe", "Agence directe"
@@ -23,12 +22,23 @@ class Affectation(models.Model):
     code_affectation = models.AutoField(primary_key=True)
     lib_affectation = models.CharField(max_length=150)
     type_affectation = models.CharField(max_length=30, choices=Type.choices)
+    chef = models.ForeignKey(
+        "Employe", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="affectations_dirigees", db_column="matricule_chef",
+    )
 
     class Meta:
         db_table = "affectation"
 
     def __str__(self):
         return self.lib_affectation
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.chef_id and self.chef.affectation_id != self.pk:
+            raise ValidationError({"chef": "Le chef doit lui-meme etre affecte a cette affectation."})
+
 
 
 class Bureau(models.Model):

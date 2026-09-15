@@ -11,4 +11,7 @@ class InterventionAdmin(admin.ModelAdmin):
     )
     list_filter = ("statut_ticket",)
     search_fields = ("description", "demandeur__matricule", "demandeur__nom")
-    readonly_fields = ("date_demande", "date_assignation", "date_resolution", "date_cloture")
+    readonly_fields = (
+        "date_demande", "date_validation_chef", "date_assignation",
+        "date_resolution", "date_cloture",
+    )

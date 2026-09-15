@@ -14,8 +14,8 @@ class TypeEquipementViewSet(viewsets.ModelViewSet):
 
 
 class EquipementViewSet(viewsets.ModelViewSet):
-    queryset = Equipement.objects.select_related("type_equipement", "affectation", "bureau")
+    queryset = Equipement.objects.select_related("type_equipement", "bureau", "bureau__affectation")
     serializer_class = EquipementSerializer
     permission_classes = [IsITStaff]
     filter_backends = [DjangoFilterBackend]
-    filterset_fields = ["statut", "type_equipement", "affectation", "bureau"]
+    filterset_fields = ["statut", "type_equipement", "bureau", "bureau__affectation"]

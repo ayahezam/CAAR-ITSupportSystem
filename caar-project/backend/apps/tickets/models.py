@@ -5,7 +5,9 @@ from django.utils import timezone
 
 class Intervention(models.Model):
     class Statut(models.TextChoices):
-        NOUVEAU = "nouveau", "Nouveau"
+        NOUVEAU = "nouveau", "Nouveau"                    # submitted, waiting on the demandeur's chef
+        APPROUVE_CHEF = "approuve_chef", "Approuve par le chef"  # chef approved, waiting on IT manager
+        REJETE_CHEF = "rejete_chef", "Rejete par le chef"        # terminal -- chef declined it
         ASSIGNE = "assigne", "Assigné"
         EN_COURS = "en_cours", "En Cours"
         A_VERIFIER = "a_verifier", "À Vérifier"
@@ -27,6 +29,8 @@ class Intervention(models.Model):
     )
 
     date_demande = models.DateTimeField(auto_now_add=True)
+    date_validation_chef = models.DateTimeField(null=True, blank=True)
+    commentaire_chef = models.TextField(null=True, blank=True)
     date_assignation = models.DateTimeField(null=True, blank=True)
     date_resolution = models.DateTimeField(null=True, blank=True)
     date_cloture = models.DateTimeField(null=True, blank=True)
@@ -39,11 +43,35 @@ class Intervention(models.Model):
     def __str__(self):
         return f"Ticket #{self.pk} - {self.get_statut_ticket_display()}"
 
+    def clean(self):
+        if self.equipement_id and self.demandeur_id:
+            equipement_affectation_id = self.equipement.affectation_id
+            demandeur_affectation_id = self.demandeur.affectation_id
+            if equipement_affectation_id and demandeur_affectation_id and equipement_affectation_id != demandeur_affectation_id:
+                raise ValidationError(
+                    {"equipement": "Cet equipement n'appartient pas a l'agence/departement du demandeur."}
+                )
+
     # --- workflow transitions: the only way statut_ticket should change ---
 
-    def assigner(self, intervenant):
+    def valider_par_chef(self):
         if self.statut_ticket != self.Statut.NOUVEAU:
-            raise ValidationError("Only a new ticket can be assigned.")
+            raise ValidationError("Only a new ticket can be approved by a chef.")
+        self.statut_ticket = self.Statut.APPROUVE_CHEF
+        self.date_validation_chef = timezone.now()
+        self.save()
+
+    def rejeter_par_chef(self, commentaire=""):
+        if self.statut_ticket != self.Statut.NOUVEAU:
+            raise ValidationError("Only a new ticket can be rejected by a chef.")
+        self.statut_ticket = self.Statut.REJETE_CHEF
+        self.date_validation_chef = timezone.now()
+        self.commentaire_chef = commentaire
+        self.save()
+
+    def assigner(self, intervenant):
+        if self.statut_ticket != self.Statut.APPROUVE_CHEF:
+            raise ValidationError("Only a chef-approved ticket can be assigned.")
         self.intervenant = intervenant
         self.statut_ticket = self.Statut.ASSIGNE
         self.date_assignation = timezone.now()

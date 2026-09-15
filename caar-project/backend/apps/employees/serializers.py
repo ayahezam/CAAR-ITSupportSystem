@@ -10,10 +10,11 @@ class PosteSerializer(serializers.ModelSerializer):
 
 
 class AffectationSerializer(serializers.ModelSerializer):
+    chef_nom = serializers.CharField(source="chef.__str__", read_only=True)
+
     class Meta:
         model = Affectation
-        fields = ["code_affectation", "lib_affectation", "type_affectation"]
-
+        fields = ["code_affectation", "lib_affectation", "type_affectation", "chef", "chef_nom"]
 
 class BureauSerializer(serializers.ModelSerializer):
     class Meta:

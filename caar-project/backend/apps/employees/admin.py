@@ -28,7 +28,7 @@ class EmployeAdmin(UserAdmin):
 
 @admin.register(Affectation)
 class AffectationAdmin(admin.ModelAdmin):
-    list_display = ("code_affectation", "lib_affectation", "type_affectation")
+    list_display = ("code_affectation", "lib_affectation", "type_affectation", "chef")
     list_filter = ("type_affectation",)
 
 

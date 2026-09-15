@@ -11,5 +11,5 @@ class TypeEquipementAdmin(admin.ModelAdmin):
 @admin.register(Equipement)
 class EquipementAdmin(admin.ModelAdmin):
     list_display = ("num_inventaire", "designation", "type_equipement", "statut", "quantite", "location_label")
-    list_filter = ("statut", "type_equipement", "affectation")
+    list_filter = ("statut", "type_equipement", "bureau__affectation")
     search_fields = ("num_inventaire", "designation")

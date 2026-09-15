@@ -20,12 +20,10 @@ class Equipement(models.Model):
     type_equipement = models.ForeignKey(TypeEquipement, on_delete=models.PROTECT, db_column="code_type")
     caracteristiques = models.JSONField(null=True, blank=True)
 
-    affectation = models.ForeignKey(
-        "employees.Affectation", on_delete=models.SET_NULL, null=True, blank=True, db_column="code_affectation"
-    )
-    bureau = models.ForeignKey(
-        "employees.Bureau", on_delete=models.SET_NULL, null=True, blank=True, db_column="code_bureau"
-    )
+    # Equipment is always owned by a specific room now -- no more "bulk, department-level"
+    # equipment without a bureau. An equipment's affectation is reachable via bureau.affectation
+    # (see the affectation_id property below) -- there is no separate stored column for it.
+    bureau = models.ForeignKey("employees.Bureau", on_delete=models.PROTECT, db_column="code_bureau")
 
     date_acquisition = models.DateField()
     statut = models.CharField(max_length=50)  # Fonctionnel, En Panne
@@ -49,9 +47,15 @@ class Equipement(models.Model):
 
     @property
     def location_label(self):
-        """Bureau overrides affectation when both are set -- bureau is the more specific location."""
-        if self.bureau_id:
-            return str(self.bureau)
-        if self.affectation_id:
-            return str(self.affectation)
-        return "Unassigned"
+        return str(self.bureau)
+
+    @property
+    def affectation_id(self):
+        """The department this equipment belongs to, derived from its bureau.
+
+        IMPORTANT: this is a Python property, not a real database column. You can
+        use equipement.affectation_id on a loaded instance, but you CANNOT filter a
+        queryset with it (Equipement.objects.filter(affectation_id=...) will error) --
+        use bureau__affectation_id instead for queryset filtering.
+        """
+        return self.bureau.affectation_id

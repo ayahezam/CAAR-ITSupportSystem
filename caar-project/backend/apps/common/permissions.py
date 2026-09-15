@@ -32,3 +32,17 @@ class IsOwnerOrITStaff(BasePermission):
         if request.user.is_staff:
             return True
         return obj.demandeur_id == request.user.pk
+
+
+class IsChefOfDemandeur(BasePermission):
+    """
+    Object-level: only the chef of the ticket's demandeur's own affectation
+    may approve/reject it -- not any chef, not IT staff, specifically theirs.
+    """
+
+    def has_object_permission(self, request, view, obj):
+        demandeur_affectation = obj.demandeur.affectation
+        return bool(
+            demandeur_affectation
+            and demandeur_affectation.chef_id == request.user.pk
+        )
