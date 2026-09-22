@@ -23,7 +23,12 @@ class InterventionViewSet(viewsets.ModelViewSet):
     Demandeur: sees/creates their own tickets.
     Chef (Affectation.chef): additionally sees NOUVEAU tickets from employees in
       the affectation(s) they head, and is the only one who can validate/reject them.
-    IT staff (is_staff): sees every ticket, can move it through demarrer/resoudre.
+    IT staff (is_staff): sees every ticket that has cleared chef approval (i.e.
+      everything except NOUVEAU), can move it through demarrer/resoudre. A
+      ticket still awaiting its chef's decision is the chef's business, not
+      IT's -- it stays out of IT's queue until approved (or visible to IT
+      staff who are themselves that chef, via the demandeur/led-affectation
+      branch below).
     IT manager (is_superuser): the only one who can assigner/cloturer.
     """
 
@@ -35,12 +40,18 @@ class InterventionViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = Intervention.objects.select_related("demandeur", "intervenant", "equipement")
         user = self.request.user
-        if user.is_staff:
-            return qs
+
+        own_scope = Q(demandeur=user)
         led_affectation_ids = list(user.affectations_dirigees.values_list("pk", flat=True))
         if led_affectation_ids:
-            return qs.filter(Q(demandeur=user) | Q(demandeur__affectation_id__in=led_affectation_ids))
-        return qs.filter(demandeur=user)
+            own_scope |= Q(demandeur__affectation_id__in=led_affectation_ids)
+
+        if user.is_staff:
+            # A ticket still awaiting its chef's decision isn't IT's to see yet,
+            # unless it's their own submission or one they'd see anyway as a chef.
+            return qs.filter(~Q(statut_ticket=Intervention.Statut.NOUVEAU) | own_scope)
+
+        return qs.filter(own_scope)
 
     def get_serializer_class(self):
         if self.action == "create":

@@ -6,3 +6,5 @@ django-filter
 django-cors-headers
 python-dotenv
 django-smart-selects
+google-auth
+requests

@@ -1,15 +1,31 @@
-from rest_framework import permissions, viewsets
+from django.conf import settings
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
+from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.common.permissions import IsITManager
+from apps.common.permissions import IsITManager, IsITStaff
 
-from .models import Affectation, Bureau, Employe, Poste
+from .models import (
+    Affectation,
+    Bureau,
+    Employe,
+    HistoriqueAffectation,
+    HistoriqueBureau,
+    HistoriquePoste,
+    Poste,
+)
 from .serializers import (
     AffectationSerializer,
     BureauSerializer,
     EmployeMeSerializer,
     EmployeSerializer,
+    HistoriqueAffectationSerializer,
+    HistoriqueBureauSerializer,
+    HistoriquePosteSerializer,
     PosteSerializer,
 )
 
@@ -46,3 +62,123 @@ class EmployeViewSet(viewsets.ReadOnlyModelViewSet):
     def me(self, request):
         serializer = EmployeMeSerializer(request.user)
         return Response(serializer.data)
+
+
+class HistoriqueViewSet(viewsets.ViewSet):
+    """
+    Read-only, IT-staff-and-above view of employee assignment history
+    (poste/affectation/bureau changes), sourced from the historique_* tables
+    that apps.employees.signals already populates on every Employe save.
+
+    GET /employees/history/            -> combined timeline, newest first
+    GET /employees/history/?employe=X  -> timeline for a single employee (matricule)
+    """
+
+    permission_classes = [IsITStaff]
+
+    def list(self, request):
+        employe = request.query_params.get("employe")
+
+        affectations = HistoriqueAffectation.objects.select_related("employe", "affectation")
+        postes = HistoriquePoste.objects.select_related("employe", "poste")
+        bureaux = HistoriqueBureau.objects.select_related("employe", "bureau")
+
+        if employe:
+            affectations = affectations.filter(employe_id=employe)
+            postes = postes.filter(employe_id=employe)
+            bureaux = bureaux.filter(employe_id=employe)
+
+        entries = [
+            {
+                "type": "affectation",
+                "date": row["date_affectation"],
+                "employe": row["employe"],
+                "employe_nom": row["employe_nom"],
+                "label": f"Affectation precedente : {row['affectation_lib']}",
+                "detail": row,
+            }
+            for row in HistoriqueAffectationSerializer(affectations, many=True).data
+        ] + [
+            {
+                "type": "poste",
+                "date": row["date_poste"],
+                "employe": row["employe"],
+                "employe_nom": row["employe_nom"],
+                "label": f"Poste precedent : {row['poste_lib']}",
+                "detail": row,
+            }
+            for row in HistoriquePosteSerializer(postes, many=True).data
+        ] + [
+            {
+                "type": "bureau",
+                "date": row["date_bureau"],
+                "employe": row["employe"],
+                "employe_nom": row["employe_nom"],
+                "label": f"Bureau precedent : {row['bureau_nom']}",
+                "detail": row,
+            }
+            for row in HistoriqueBureauSerializer(bureaux, many=True).data
+        ]
+
+        entries.sort(key=lambda e: e["date"], reverse=True)
+        return Response(entries)
+
+
+class GoogleLoginView(APIView):
+    """
+    "Sign in with Google" -- alongside, not instead of, the password login.
+
+    The frontend hands us the Google ID token (a JWT signed by Google, not
+    ours) obtained from Google Identity Services. We verify it was really
+    issued by Google for *our* OAuth client, optionally restrict it to a
+    configured Workspace domain, then look up the matching Employe by email.
+
+    We never create an Employe here: accounts are still provisioned by IT
+    with a matricule/poste/affectation first (see EmployeViewSet docstring),
+    same as today -- Google Sign-In only replaces typing a password for an
+    account that already exists.
+    """
+
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        token = request.data.get("credential")
+        if not token:
+            return Response({"detail": "Jeton Google manquant."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not settings.GOOGLE_OAUTH_CLIENT_ID:
+            return Response(
+                {"detail": "La connexion Google n'est pas configurée sur ce serveur."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        try:
+            idinfo = google_id_token.verify_oauth2_token(
+                token, google_requests.Request(), settings.GOOGLE_OAUTH_CLIENT_ID
+            )
+        except ValueError:
+            return Response({"detail": "Jeton Google invalide ou expiré."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if settings.GOOGLE_WORKSPACE_DOMAIN and idinfo.get("hd") != settings.GOOGLE_WORKSPACE_DOMAIN:
+            return Response(
+                {"detail": "Ce compte Google n'appartient pas au domaine autorisé."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        email = idinfo.get("email")
+        if not email or not idinfo.get("email_verified"):
+            return Response(
+                {"detail": "L'adresse email de ce compte Google n'est pas vérifiée."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            employe = Employe.objects.get(email_entreprise__iexact=email, is_active=True)
+        except Employe.DoesNotExist:
+            return Response(
+                {"detail": "Aucun compte CAAR IT Desk associé à cette adresse email. Contactez la DSI."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        refresh = RefreshToken.for_user(employe)
+        return Response({"access": str(refresh.access_token), "refresh": str(refresh)})
