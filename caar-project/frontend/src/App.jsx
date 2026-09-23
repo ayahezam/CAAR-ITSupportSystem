@@ -75,7 +75,7 @@ export default function App() {
             <Route
               path="/history"
               element={
-                <ProtectedRoute requireStaff>
+                <ProtectedRoute>
                   <HistoryPage />
                 </ProtectedRoute>
               }

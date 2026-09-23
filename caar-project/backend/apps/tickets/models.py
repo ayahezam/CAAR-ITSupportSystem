@@ -12,6 +12,7 @@ class Intervention(models.Model):
         EN_COURS = "en_cours", "En Cours"
         A_VERIFIER = "a_verifier", "À Vérifier"
         CLOTURE = "cloture", "Clôturé"
+        ANNULE = "annule", "Annulé par le demandeur"       # terminal -- demandeur pulled it after chef approval
 
     demandeur = models.ForeignKey(
         "employees.Employe", on_delete=models.PROTECT,
@@ -35,6 +36,28 @@ class Intervention(models.Model):
     date_resolution = models.DateTimeField(null=True, blank=True)
     date_cloture = models.DateTimeField(null=True, blank=True)
     rapport_final = models.TextField(null=True, blank=True)
+
+    # AI-assisted triage, gathered at submission time (see apps.tickets.llm).
+    # Both are best-effort and optional: if the LLM isn't configured or the
+    # call fails, tickets are created with these left null -- never blocked.
+    details_supplementaires = models.JSONField(
+        null=True, blank=True,
+        help_text="Reponses de l'employe aux questions de clarification posees par l'IA a la soumission.",
+    )
+    analyse_ia = models.TextField(
+        null=True, blank=True,
+        help_text=(
+            "Recommandation reparer/remplacer redigee par l'IA pour le manager IT, "
+            "combinant l'algorithme deterministe (Equipement.repair_or_replace_recommendation) "
+            "et les details qualitatifs fournis par l'employe."
+        ),
+    )
+
+    # Self-service cancellation by the demandeur, once past NOUVEAU (a
+    # not-yet-approved ticket is hard-deleted instead -- see
+    # InterventionViewSet.destroy -- since there's nothing yet to justify).
+    date_annulation = models.DateTimeField(null=True, blank=True)
+    justification_annulation = models.TextField(null=True, blank=True)
 
     class Meta:
         db_table = "intervention"
@@ -96,4 +119,16 @@ class Intervention(models.Model):
             raise ValidationError("Only a resolved (to-verify) ticket can be closed.")
         self.statut_ticket = self.Statut.CLOTURE
         self.date_cloture = timezone.now()
+        self.save()
+
+    def annuler(self, justification):
+        if self.statut_ticket in (self.Statut.CLOTURE, self.Statut.REJETE_CHEF, self.Statut.ANNULE):
+            raise ValidationError("Ce ticket est deja termine et ne peut plus etre annule.")
+        if self.statut_ticket == self.Statut.NOUVEAU:
+            raise ValidationError("Une demande pas encore traitee par le chef se supprime, elle ne s'annule pas.")
+        if not justification or not justification.strip():
+            raise ValidationError("Une justification est requise pour annuler une demande deja approuvee.")
+        self.statut_ticket = self.Statut.ANNULE
+        self.date_annulation = timezone.now()
+        self.justification_annulation = justification
         self.save()

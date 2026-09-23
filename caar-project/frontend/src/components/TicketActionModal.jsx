@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { ticketsAPI, authAPI } from '../services/api';
-import { X, CheckCircle, AlertCircle, UserPlus, FileText } from 'lucide-react';
+import { X, CheckCircle, AlertCircle, UserPlus, FileText, Ban } from 'lucide-react';
 
 export default function TicketActionModal({ isOpen, type, ticket, onClose, onSuccess }) {
   const [commentaire, setCommentaire] = useState('');
   const [intervenant, setIntervenant] = useState('');
   const [rapportFinal, setRapportFinal] = useState('');
+  const [justification, setJustification] = useState('');
   const [techList, setTechList] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -47,6 +48,13 @@ export default function TicketActionModal({ isOpen, type, ticket, onClose, onSuc
         await ticketsAPI.assignTicket(ticket.id, intervenant);
       } else if (type === 'resolve') {
         await ticketsAPI.resolveTicket(ticket.id, rapportFinal);
+      } else if (type === 'cancel') {
+        if (!justification.trim()) {
+          setError('Veuillez indiquer une justification.');
+          setLoading(false);
+          return;
+        }
+        await ticketsAPI.cancelTicket(ticket.id, justification);
       }
       onSuccess();
       onClose();
@@ -64,14 +72,16 @@ export default function TicketActionModal({ isOpen, type, ticket, onClose, onSuc
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-          <h3 style={{ fontSize: '1.15rem', fontWeight: '700', color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            {type === 'reject' && <AlertCircle style={{ color: '#f87171' }} size={22} />}
-            {type === 'assign' && <UserPlus style={{ color: '#c084fc' }} size={22} />}
-            {type === 'resolve' && <FileText style={{ color: '#34d399' }} size={22} />}
+          <h3 style={{ fontSize: '1.15rem', fontWeight: '700', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            {type === 'reject' && <AlertCircle style={{ color: '#dc2626' }} size={22} />}
+            {type === 'assign' && <UserPlus style={{ color: '#7c3aed' }} size={22} />}
+            {type === 'resolve' && <FileText style={{ color: '#16a34a' }} size={22} />}
+            {type === 'cancel' && <Ban style={{ color: '#64748b' }} size={22} />}
 
             {type === 'reject' && `Rejeter le Ticket #${ticket.id}`}
             {type === 'assign' && `Assigner un Technicien (Ticket #${ticket.id})`}
             {type === 'resolve' && `Résoudre le Ticket #${ticket.id}`}
+            {type === 'cancel' && `Annuler la demande #${ticket.id}`}
           </h3>
           <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
             <X size={20} />
@@ -138,13 +148,27 @@ export default function TicketActionModal({ isOpen, type, ticket, onClose, onSuc
             </div>
           )}
 
+          {type === 'cancel' && (
+            <div className="form-group">
+              <label className="form-label">Justification de l'annulation *</label>
+              <textarea
+                className="form-textarea"
+                rows={3}
+                placeholder="Cette demande a déjà été traitée par un chef ou un technicien -- expliquez pourquoi vous l'annulez..."
+                value={justification}
+                onChange={(e) => setJustification(e.target.value)}
+                required
+              />
+            </div>
+          )}
+
           <div className="modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem' }}>
             <button type="button" onClick={onClose} className="btn btn-secondary">
               Annuler
             </button>
             <button
               type="submit"
-              className={`btn ${type === 'reject' ? 'btn-danger' : 'btn-primary'}`}
+              className={`btn ${type === 'reject' || type === 'cancel' ? 'btn-danger' : 'btn-primary'}`}
               disabled={loading}
             >
               {loading ? 'Validation...' : 'Confirmer l\'action'}

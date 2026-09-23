@@ -125,3 +125,10 @@ GOOGLE_OAUTH_CLIENT_ID = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "")
 # Left blank, any verified Google email is accepted as long as it matches an
 # existing employee record.
 GOOGLE_WORKSPACE_DOMAIN = os.environ.get("GOOGLE_WORKSPACE_DOMAIN", "")
+
+
+# AI-assisted ticket triage (clarifying questions + repair/replace narrative)
+# via Groq's free-tier API -- see apps/tickets/llm.py. Left blank, both
+# features silently no-op (ticket submission/viewing work exactly as before).
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")

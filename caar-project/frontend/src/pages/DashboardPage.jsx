@@ -7,9 +7,9 @@ import TicketBadge from '../components/TicketBadge';
 import CreateTicketModal from '../components/CreateTicketModal';
 import TicketActionModal from '../components/TicketActionModal';
 import TicketDetailModal from '../components/TicketDetailModal';
-import { 
-  Plus, Search, RefreshCw, CheckCircle2, 
-  Wrench, UserCheck, Play, Lock, AlertCircle, Laptop
+import {
+  Plus, Search, RefreshCw, CheckCircle2,
+  Wrench, UserCheck, Play, Lock, AlertCircle, Laptop, Trash2, Ban
 } from 'lucide-react';
 
 export default function DashboardPage() {
@@ -77,6 +77,16 @@ export default function DashboardPage() {
 
   const openActionModal = (type, ticket) => {
     setActionModalConfig({ isOpen: true, type, ticket });
+  };
+
+  const handleDeleteTicket = async (ticketId) => {
+    if (!confirm('Supprimer définitivement cette demande ? Cette action est irréversible.')) return;
+    try {
+      await ticketsAPI.deleteTicket(ticketId);
+      loadTickets();
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Erreur lors de la suppression.');
+    }
   };
 
   // Filter & Search logic
@@ -175,10 +185,12 @@ export default function DashboardPage() {
                 { id: 'all', label: 'Tous' },
                 { id: 'nouveau', label: 'Nouveau' },
                 { id: 'approuve_chef', label: 'Approuvé Chef' },
+                { id: 'rejete_chef', label: 'Rejeté Chef' },
                 { id: 'assigne', label: 'Assigné IT' },
                 { id: 'en_cours', label: 'En cours' },
                 { id: 'a_verifier', label: 'À vérifier' },
                 { id: 'cloture', label: 'Clôturé' },
+                { id: 'annule', label: 'Annulé' },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -220,12 +232,14 @@ export default function DashboardPage() {
                     <th>Statut</th>
                     <th>Technicien IT</th>
                     <th>Date demande</th>
-                    {!isPlainEmployee && <th style={{ textAlign: 'right' }}>Actions</th>}
+                    <th style={{ textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredTickets.map((ticket) => {
                     const isAssignedTech = user?.matricule === ticket.intervenant;
+                    const isOwnTicket = user?.matricule === ticket.demandeur;
+                    const isCancellableStage = ['approuve_chef', 'assigne', 'en_cours', 'a_verifier'].includes(ticket.statut_ticket);
 
                     return (
                       <tr
@@ -280,9 +294,31 @@ export default function DashboardPage() {
                           {new Date(ticket.date_demande).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                         </td>
                         {/* State-Gated Action Buttons */}
-                        {!isPlainEmployee && (
                         <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                          <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'flex-end' }}>
+                          <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                            {/* Demandeur, own ticket: delete outright while still NOUVEAU (nobody
+                                has acted on it yet, nothing to justify); once a chef has approved
+                                it, cancelling requires a justification instead of a hard delete. */}
+                            {isOwnTicket && ticket.statut_ticket === 'nouveau' && (
+                              <button
+                                onClick={() => handleDeleteTicket(ticket.id)}
+                                className="btn btn-danger btn-sm"
+                                title="Supprimer la demande"
+                              >
+                                <Trash2 size={14} /> Supprimer
+                              </button>
+                            )}
+                            {isOwnTicket && isCancellableStage && (
+                              <button
+                                onClick={() => openActionModal('cancel', ticket)}
+                                className="btn btn-secondary btn-sm"
+                                style={{ borderColor: '#64748b', color: '#64748b' }}
+                                title="Annuler la demande (justification requise)"
+                              >
+                                <Ban size={14} /> Annuler
+                              </button>
+                            )}
+
                             {/* 1. NOUVEAU: only the chef of the demandeur's affectation can Approve or Reject
                                 (backend: IsChefOfDemandeur -- not IT staff, not the IT manager) */}
                             {ticket.statut_ticket === 'nouveau' && isChef && (
@@ -348,7 +384,6 @@ export default function DashboardPage() {
                             )}
                           </div>
                         </td>
-                        )}
                       </tr>
                     );
                   })}

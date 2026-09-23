@@ -149,6 +149,25 @@ export default function Sidebar() {
           <LayoutDashboard size={18} /> Tableau de Bord
         </NavLink>
 
+        <NavLink
+          to="/history"
+          style={({ isActive }) => ({
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.75rem',
+            padding: '0.65rem 0.85rem',
+            borderRadius: '8px',
+            textDecoration: 'none',
+            fontSize: '0.875rem',
+            fontWeight: '500',
+            color: isActive ? '#ffffff' : '#cbd5e1',
+            backgroundColor: isActive ? 'var(--caar-orange)' : 'transparent',
+            transition: 'all 0.15s ease'
+          })}
+        >
+          <History size={18} /> Historique &amp; Traçabilité
+        </NavLink>
+
         {(isITStaff || isITManager) && (
           <>
             <div style={{ fontSize: '0.725rem', fontWeight: '700', textTransform: 'uppercase', color: '#64748b', padding: '1rem 0.75rem 0.5rem', letterSpacing: '0.05em' }}>
@@ -172,25 +191,6 @@ export default function Sidebar() {
               })}
             >
               <Box size={18} /> Parc IT (Inventaire)
-            </NavLink>
-
-            <NavLink
-              to="/history"
-              style={({ isActive }) => ({
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.75rem',
-                padding: '0.65rem 0.85rem',
-                borderRadius: '8px',
-                textDecoration: 'none',
-                fontSize: '0.875rem',
-                fontWeight: '500',
-                color: isActive ? '#ffffff' : '#cbd5e1',
-                backgroundColor: isActive ? 'var(--caar-orange)' : 'transparent',
-                transition: 'all 0.15s ease'
-              })}
-            >
-              <History size={18} /> Historique &amp; Traçabilité
             </NavLink>
           </>
         )}

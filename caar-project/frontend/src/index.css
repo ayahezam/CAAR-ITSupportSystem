@@ -32,6 +32,7 @@
   --badge-encours-bg: #fff7ed; --badge-encours-fg: #ea580c; --badge-encours-border: #fdba74;
   --badge-verifier-bg: #fefce8; --badge-verifier-fg: #ca8a04; --badge-verifier-border: #fde047;
   --badge-cloture-bg: #f0fdf4; --badge-cloture-fg: #16a34a; --badge-cloture-border: #86efac;
+  --badge-annule-bg: #f8fafc; --badge-annule-fg: #64748b; --badge-annule-border: #cbd5e1;
 
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
@@ -254,6 +255,7 @@ body {
 .badge-en_cours { background: var(--badge-encours-bg); color: var(--badge-encours-fg); border-color: var(--badge-encours-border); }
 .badge-a_verifier { background: var(--badge-verifier-bg); color: var(--badge-verifier-fg); border-color: var(--badge-verifier-border); }
 .badge-cloture { background: var(--badge-cloture-bg); color: var(--badge-cloture-fg); border-color: var(--badge-cloture-border); }
+.badge-annule { background: var(--badge-annule-bg); color: var(--badge-annule-fg); border-color: var(--badge-annule-border); }
 
 /* Modal overlay */
 .modal-overlay {
@@ -271,6 +273,8 @@ body {
 .modal-content {
   width: 100%;
   max-width: 560px;
+  max-height: 90vh;
+  overflow-y: auto;
   background: #ffffff;
   border-radius: 12px;
   padding: 1.75rem;
@@ -355,6 +359,10 @@ body {
 
   .modal-content {
     padding: 1.25rem;
+  }
+
+  .ticket-detail-grid {
+    grid-template-columns: 1fr !important;
   }
 
   .modal-actions {

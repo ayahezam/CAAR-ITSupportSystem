@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, CheckCircle2, XCircle, UserCheck, Wrench, FileSearch, Lock } from 'lucide-react';
+import { Clock, CheckCircle2, XCircle, UserCheck, Wrench, FileSearch, Lock, Ban } from 'lucide-react';
 
 const STATUS_CONFIG = {
   nouveau: { label: 'Nouveau', className: 'badge-nouveau', icon: Clock },
@@ -9,6 +9,7 @@ const STATUS_CONFIG = {
   en_cours: { label: 'En cours', className: 'badge-en_cours', icon: Wrench },
   a_verifier: { label: 'À vérifier', className: 'badge-a_verifier', icon: FileSearch },
   cloture: { label: 'Clôturé', className: 'badge-cloture', icon: Lock },
+  annule: { label: 'Annulé', className: 'badge-annule', icon: Ban },
 };
 
 export default function TicketBadge({ status, displayLabel }) {

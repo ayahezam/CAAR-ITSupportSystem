@@ -10,12 +10,20 @@ class InterventionSerializer(serializers.ModelSerializer):
     demandeur_nom = serializers.SerializerMethodField()
     intervenant_nom = serializers.SerializerMethodField()
     statut_display = serializers.CharField(source="get_statut_ticket_display", read_only=True)
+    recommandation = serializers.SerializerMethodField()
 
     def get_demandeur_nom(self, obj):
         return str(obj.demandeur) if obj.demandeur else None
 
     def get_intervenant_nom(self, obj):
         return str(obj.intervenant) if obj.intervenant else None
+
+    def get_recommandation(self, obj):
+        # Repair-vs-replace call for IT, shown in the ticket detail popup.
+        # No equipment linked to this ticket -> nothing to recommend on.
+        if not obj.equipement_id:
+            return None
+        return obj.equipement.repair_or_replace_recommendation()
 
     class Meta:
         model = Intervention
@@ -24,6 +32,8 @@ class InterventionSerializer(serializers.ModelSerializer):
             "statut_ticket", "statut_display", "intervenant", "intervenant_nom",
             "date_demande", "date_validation_chef", "commentaire_chef",
             "date_assignation", "date_resolution", "date_cloture", "rapport_final",
+            "recommandation", "details_supplementaires", "analyse_ia",
+            "date_annulation", "justification_annulation",
         ]
         read_only_fields = [
             "statut_ticket", "intervenant", "date_demande", "date_validation_chef",
@@ -39,9 +49,21 @@ class InterventionCreateSerializer(serializers.ModelSerializer):
     validation check that's the actual backend source of truth.
     """
 
+    details_supplementaires = serializers.JSONField(required=False, allow_null=True)
+
     class Meta:
         model = Intervention
-        fields = ["equipement", "description"]
+        fields = ["equipement", "description", "details_supplementaires"]
+
+    def validate_details_supplementaires(self, value):
+        if value in (None, ""):
+            return None
+        if not isinstance(value, list) or len(value) > 3:
+            raise serializers.ValidationError("Au maximum 3 reponses aux questions de clarification.")
+        for item in value:
+            if not isinstance(item, dict) or "question" not in item or "answer" not in item:
+                raise serializers.ValidationError('Chaque entree doit avoir la forme {"question": ..., "answer": ...}.')
+        return value
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -65,6 +87,11 @@ class InterventionCreateSerializer(serializers.ModelSerializer):
         return value
 
 
+class ClarifyQuestionsSerializer(serializers.Serializer):
+    description = serializers.CharField()
+    equipement = serializers.PrimaryKeyRelatedField(queryset=Equipement.objects.all(), required=False, allow_null=True)
+
+
 class AssignSerializer(serializers.Serializer):
     intervenant = serializers.PrimaryKeyRelatedField(queryset=Employe.objects.filter(is_staff=True))
 
@@ -75,3 +102,7 @@ class ResolveSerializer(serializers.Serializer):
 
 class ChefRejectSerializer(serializers.Serializer):
     commentaire = serializers.CharField(required=False, allow_blank=True)
+
+
+class CancelSerializer(serializers.Serializer):
+    justification = serializers.CharField(allow_blank=False)

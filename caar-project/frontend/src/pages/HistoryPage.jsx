@@ -2,11 +2,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
 import { historyAPI, ticketsAPI } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import TicketBadge from '../components/TicketBadge';
 import {
   History, Building2, Briefcase, DoorOpen, Ticket, Search,
   RefreshCw, AlertCircle, ChevronDown, ChevronUp, Clock, CheckCircle2,
-  UserCheck, Wrench, Lock, XCircle,
+  UserCheck, Wrench, Lock, XCircle, Ban,
 } from 'lucide-react';
 
 // Visual config for each historique_* entry type. Kept separate from
@@ -41,7 +42,12 @@ function formatDateTime(value) {
 }
 
 export default function HistoryPage() {
-  const [activeTab, setActiveTab] = useState('affectations');
+  const { isITStaff, isITManager } = useAuth();
+  // Backend HistoriqueViewSet (affectation/poste/bureau movements) is
+  // IsITStaff-only -- chefs and plain employees only ever get the ticket
+  // lifecycle tab, which is naturally scoped to tickets they can already see.
+  const canSeeEmployeeHistory = isITStaff || isITManager;
+  const [activeTab, setActiveTab] = useState(canSeeEmployeeHistory ? 'affectations' : 'tickets');
 
   // --- Employee assignment history state ---
   const [entries, setEntries] = useState([]);
@@ -58,7 +64,11 @@ export default function HistoryPage() {
   const [expandedTicketId, setExpandedTicketId] = useState(null);
 
   useEffect(() => {
-    loadEntries();
+    if (canSeeEmployeeHistory) {
+      loadEntries();
+    } else {
+      setEntriesLoading(false);
+    }
     loadTickets();
   }, []);
 
@@ -124,12 +134,13 @@ export default function HistoryPage() {
                 <History style={{ color: 'var(--caar-orange)' }} size={28} /> Historique &amp; Traçabilité
               </h1>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '0.25rem' }}>
-                Journal en lecture seule, réservé au personnel IT et à la direction DSI : mouvements
-                d'affectation/poste/bureau des employés et cycle de vie complet des tickets d'intervention.
+                {canSeeEmployeeHistory
+                  ? "Journal en lecture seule, réservé au personnel IT et à la direction DSI : mouvements d'affectation/poste/bureau des employés et cycle de vie complet des tickets d'intervention."
+                  : 'Suivez ici le statut et le cycle de vie complet de vos demandes d\'intervention.'}
               </p>
             </div>
             <button
-              onClick={() => { loadEntries(); loadTickets(); }}
+              onClick={() => { if (canSeeEmployeeHistory) loadEntries(); loadTickets(); }}
               className="btn btn-secondary btn-sm"
               title="Rafraîchir"
             >
@@ -137,7 +148,8 @@ export default function HistoryPage() {
             </button>
           </div>
 
-          {/* Navigation Tabs */}
+          {/* Navigation Tabs -- only worth showing when there's more than one to pick from */}
+          {canSeeEmployeeHistory && (
           <div style={{ display: 'flex', gap: '0.75rem', borderBottom: '1px solid var(--border-light)', marginBottom: '1.75rem', paddingBottom: '2px' }}>
             {[
               { id: 'affectations', label: 'Affectations, Postes & Bureaux', icon: Building2 },
@@ -169,9 +181,10 @@ export default function HistoryPage() {
               );
             })}
           </div>
+          )}
 
           {/* TAB 1: EMPLOYEE ASSIGNMENT HISTORY */}
-          {activeTab === 'affectations' && (
+          {canSeeEmployeeHistory && activeTab === 'affectations' && (
             <>
               {entriesError && (
                 <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fca5a5', color: '#dc2626', padding: '0.85rem 1rem', borderRadius: '8px', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -302,6 +315,7 @@ export default function HistoryPage() {
                     { id: 'en_cours', label: 'En cours' },
                     { id: 'a_verifier', label: 'À vérifier' },
                     { id: 'cloture', label: 'Clôturé' },
+                    { id: 'annule', label: 'Annulé' },
                   ].map((tab) => (
                     <button
                       key={tab.id}
@@ -334,6 +348,7 @@ export default function HistoryPage() {
                   {filteredTickets.map((ticket) => {
                     const isExpanded = expandedTicketId === ticket.id;
                     const isRejected = ticket.statut_ticket === 'rejete_chef';
+                    const isCancelled = ticket.statut_ticket === 'annule';
                     return (
                       <div key={ticket.id} className="caar-card" style={{ padding: 0, overflow: 'hidden' }}>
                         <button
@@ -383,6 +398,16 @@ export default function HistoryPage() {
                                   }
                                 />
                               ))}
+                              {isCancelled && (
+                                <TimelineStep
+                                  icon={Ban}
+                                  label="Annulée par le demandeur"
+                                  date={ticket.date_annulation}
+                                  detail={ticket.justification_annulation}
+                                  done
+                                  danger
+                                />
+                              )}
                             </div>
                           </div>
                         )}

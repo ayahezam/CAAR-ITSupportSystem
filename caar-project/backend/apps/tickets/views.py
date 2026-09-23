@@ -8,10 +8,13 @@ from rest_framework.response import Response
 
 from apps.common.permissions import IsChefOfDemandeur, IsITManager, IsOwnerOrITStaff
 
+from . import llm
 from .models import Intervention
 from .serializers import (
     AssignSerializer,
+    CancelSerializer,
     ChefRejectSerializer,
+    ClarifyQuestionsSerializer,
     InterventionCreateSerializer,
     InterventionSerializer,
     ResolveSerializer,
@@ -38,7 +41,7 @@ class InterventionViewSet(viewsets.ModelViewSet):
     filterset_fields = ["statut_ticket", "intervenant", "equipement"]
 
     def get_queryset(self):
-        qs = Intervention.objects.select_related("demandeur", "intervenant", "equipement")
+        qs = Intervention.objects.select_related("demandeur", "intervenant", "equipement", "equipement__type_equipement")
         user = self.request.user
 
         own_scope = Q(demandeur=user)
@@ -59,7 +62,87 @@ class InterventionViewSet(viewsets.ModelViewSet):
         return InterventionSerializer
 
     def perform_create(self, serializer):
-        serializer.save(demandeur=self.request.user)
+        ticket = serializer.save(demandeur=self.request.user)
+        self._generate_ai_recommendation(ticket)
+
+    def destroy(self, request, *args, **kwargs):
+        """
+        A demandeur can delete their own ticket outright, but only while it's
+        still NOUVEAU -- nobody has acted on it yet, so there's nothing to
+        justify. Once a chef has approved it, use /cancel/ (with a
+        justification) instead. IT staff never delete tickets through this
+        endpoint (nothing in the frontend does either).
+        """
+        ticket = self.get_object()
+        if ticket.demandeur_id != request.user.pk:
+            raise DRFValidationError("Vous ne pouvez supprimer que vos propres demandes.")
+        if ticket.statut_ticket != Intervention.Statut.NOUVEAU:
+            raise DRFValidationError(
+                "Seule une demande pas encore traitee par le chef peut etre supprimee. "
+                "Utilisez l'annulation (avec justification) pour une demande deja approuvee."
+            )
+        return super().destroy(request, *args, **kwargs)
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
+    def cancel(self, request, pk=None):
+        """
+        A demandeur can pull their own ticket after it's been approved, but
+        must justify why (unlike a same-day NOUVEAU delete, this one already
+        consumed a chef's or a technician's time).
+        """
+        ticket = self.get_object()
+        if ticket.demandeur_id != request.user.pk:
+            raise DRFValidationError("Vous ne pouvez annuler que vos propres demandes.")
+        serializer = CancelSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            ticket.annuler(serializer.validated_data["justification"])
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.message) from exc
+        return Response(InterventionSerializer(ticket).data)
+
+    def _generate_ai_recommendation(self, ticket):
+        """
+        Best-effort: write ticket.analyse_ia with the LLM's analysis. When
+        equipment is linked, this includes the deterministic repair-vs-
+        replace verdict -- but that verdict only covers hardware wear, so
+        it's passed as context, not a precondition: a software/security
+        issue with no equipment linked (or one that doesn't match the
+        verdict) still gets an AI opinion, just without the costed
+        hardware calculation (see llm.generate_recommendation_narrative).
+        Never raises -- a Groq failure just leaves analyse_ia null, same as
+        when it's not configured at all.
+        """
+        try:
+            deterministic = ticket.equipement.repair_or_replace_recommendation() if ticket.equipement_id else None
+            narrative = llm.generate_recommendation_narrative(
+                ticket.description,
+                ticket.details_supplementaires,
+                str(ticket.equipement) if ticket.equipement_id else None,
+                deterministic,
+            )
+        except Exception:
+            narrative = None
+        if narrative:
+            ticket.analyse_ia = narrative
+            ticket.save(update_fields=["analyse_ia"])
+
+    @action(detail=False, methods=["post"], permission_classes=[permissions.IsAuthenticated])
+    def clarify(self, request):
+        """
+        Up to 3 AI-generated clarifying questions about a problem
+        description, asked *before* the ticket is created (the employee
+        answers them in the same submission form). Returns an empty list
+        if the LLM isn't configured or fails -- submission works either way.
+        """
+        serializer = ClarifyQuestionsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        equipement = serializer.validated_data.get("equipement")
+        questions = llm.generate_clarifying_questions(
+            serializer.validated_data["description"],
+            str(equipement) if equipement else None,
+        )
+        return Response({"questions": questions})
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated, IsChefOfDemandeur])
     def validate_chef(self, request, pk=None):

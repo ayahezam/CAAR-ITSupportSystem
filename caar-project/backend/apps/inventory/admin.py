@@ -8,7 +8,14 @@ from .models import Equipement, TypeEquipement
 
 @admin.register(TypeEquipement)
 class TypeEquipementAdmin(admin.ModelAdmin):
-    list_display = ("code_type", "nom_type", "champs_requis")
+    list_display = (
+        "code_type", "nom_type", "champs_requis",
+        "duree_vie_ans", "cout_remplacement_estime", "cout_reparation_estime",
+    )
+    fields = (
+        "nom_type", "champs_requis",
+        "duree_vie_ans", "cout_remplacement_estime", "cout_reparation_estime",
+    )
 
 
 class EquipementAdminForm(forms.ModelForm):

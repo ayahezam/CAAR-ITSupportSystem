@@ -66,12 +66,15 @@ export const ticketsAPI = {
   getTickets: (params) => api.get('/tickets/', { params }),
   getTicket: (id) => api.get(`/tickets/${id}/`),
   createTicket: (data) => api.post('/tickets/', data),
+  clarify: (description, equipement) => api.post('/tickets/clarify/', { description, equipement: equipement || null }),
   validateChef: (id) => api.post(`/tickets/${id}/validate_chef/`),
   rejectChef: (id, commentaire) => api.post(`/tickets/${id}/reject_chef/`, { commentaire }),
   assignTicket: (id, intervenant) => api.post(`/tickets/${id}/assign/`, { intervenant }),
   startTicket: (id) => api.post(`/tickets/${id}/start/`),
   resolveTicket: (id, rapport_final) => api.post(`/tickets/${id}/resolve/`, { rapport_final }),
   closeTicket: (id) => api.post(`/tickets/${id}/close/`),
+  deleteTicket: (id) => api.delete(`/tickets/${id}/`),
+  cancelTicket: (id, justification) => api.post(`/tickets/${id}/cancel/`, { justification }),
 };
 
 export const inventoryAPI = {
