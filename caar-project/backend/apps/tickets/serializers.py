@@ -7,9 +7,15 @@ from .models import Intervention
 
 
 class InterventionSerializer(serializers.ModelSerializer):
-    demandeur_nom = serializers.CharField(source="demandeur.__str__", read_only=True)
-    intervenant_nom = serializers.CharField(source="intervenant.__str__", read_only=True)
+    demandeur_nom = serializers.SerializerMethodField()
+    intervenant_nom = serializers.SerializerMethodField()
     statut_display = serializers.CharField(source="get_statut_ticket_display", read_only=True)
+
+    def get_demandeur_nom(self, obj):
+        return str(obj.demandeur) if obj.demandeur else None
+
+    def get_intervenant_nom(self, obj):
+        return str(obj.intervenant) if obj.intervenant else None
 
     class Meta:
         model = Intervention
