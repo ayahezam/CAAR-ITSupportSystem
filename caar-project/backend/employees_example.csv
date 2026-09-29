@@ -1,0 +1,4 @@
+email,matricule,nom,prenom,poste,affectation,bureau,is_staff,is_superuser
+amine.benali@caar.dz,EMP101,Benali,Amine,engineer,departement d'informatique,,
+sofiane.haddad@caar.dz,EMP102,Haddad,Sofiane,chef departement,departement d'informatique,,yes,
+karim.taleb@caar.dz,EMP103,Taleb,Karim,engineer,agence301,,,

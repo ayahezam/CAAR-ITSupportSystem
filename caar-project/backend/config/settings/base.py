@@ -140,3 +140,40 @@ GOOGLE_WORKSPACE_DOMAIN = os.environ.get("GOOGLE_WORKSPACE_DOMAIN", "")
 # features silently no-op (ticket submission/viewing work exactly as before).
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
+
+
+# --- Email ------------------------------------------------------------------
+# Outgoing mail for ticket notifications -- see apps/tickets/notifications.py.
+# The backend is configurable so the same code works against whatever the
+# company actually runs: a Google Workspace or Microsoft 365 relay, an internal
+# MTA with no auth, or the console backend. dev.py forces the console backend so
+# a developer never has mail settings filled in; production should override
+# EMAIL_BACKEND (and the SMTP_* values below) through the environment.
+#
+# Nothing here is validated at startup: if the relay is unreachable the
+# notification is logged and dropped, and ticket submission carries on.
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "25"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "0") == "1"
+EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "0") == "1"
+# Seconds before an SMTP send is abandoned. Without this a dead relay would hold
+# the employee's ticket-submission request open until the OS TCP timeout.
+EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "10"))
+# Must be an address the relay is allowed to send as -- for a Workspace or O365
+# account, use that account's own @caar.dz address, not a personal one.
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "caar-it-desk@caar.dz")
+
+# Who gets told when a new intervention is filed. Comma-separated; blank
+# disables notifications entirely and the feature no-ops silently.
+TICKET_NOTIFICATION_EMAILS = [
+    address.strip()
+    for address in os.environ.get("TICKET_NOTIFICATION_EMAILS", "").split(",")
+    if address.strip()
+]
+# Base URL of the React app, used to build the link inside notification emails.
+# There is no per-ticket route -- the detail opens in a modal on /history -- so
+# notifications point at that page.
+FRONTEND_BASE_URL = os.environ.get("FRONTEND_BASE_URL", "http://localhost:5173")

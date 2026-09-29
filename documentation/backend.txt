@@ -13,7 +13,7 @@ caar-project/
 │   ├── apps/
 │   │   ├── employees/           # Employe (custom auth user), Poste, Affectation, Bureau, historiques
 │   │   ├── inventory/           # TypeEquipement, Equipement
-│   │   ├── tickets/             # Intervention (the ticket workflow)
+│   │   ├── tickets/             # Intervention (the ticket workflow) + notification emails
 │   │   └── common/              # Shared permission classes, pagination
 │   ├── manage.py
 │   ├── requirements/{base,dev,prod}.txt
@@ -65,9 +65,10 @@ The shared settings all environments inherit. Notable non-default choices, in th
   - `DEFAULT_PAGINATION_CLASS` points at `apps.common.pagination.StandardPagination`.
 - **`SIMPLE_JWT`**: `USER_ID_FIELD` / `USER_ID_CLAIM` are both set to `"matricule"`. This overrides simplejwt's hardcoded default of `"id"` — since `Employe`'s primary key is `matricule`, not an auto-incrementing `id`, without this override token generation crashes with `AttributeError: 'Employe' object has no attribute 'id'`.
 - **`CORS_ALLOWED_ORIGINS`**: whitelists which frontend origin(s) may call the API from a browser; read from an env var so it can differ between dev (`localhost:5173`, a typical Vite dev server port) and production.
+- **Email settings** (`EMAIL_*`, `DEFAULT_FROM_EMAIL`, `TICKET_NOTIFICATION_EMAILS`, `FRONTEND_BASE_URL`): drive the new-intervention notifications, all env-driven so no credential is committed — see §6 for the reasoning behind the console-backend default and the production guard.
 
 ### `settings/dev.py` / `settings/prod.py`
-Both do `from .base import *` then layer environment-specific overrides. `dev.py` adds `django_extensions` (extra `manage.py` commands like `shell_plus`) and forces `DEBUG = True`. `prod.py` forces `DEBUG = False` and adds the standard Django security hardening (`SECURE_SSL_REDIRECT`, HSTS, secure cookies) plus `whitenoise` for serving static files without needing a separate nginx static-file mount.
+Both do `from .base import *` then layer environment-specific overrides. `dev.py` adds `django_extensions` (extra `manage.py` commands like `shell_plus`) and forces `DEBUG = True`. `prod.py` forces `DEBUG = False` and adds the standard Django security hardening (`SECURE_SSL_REDIRECT`, HSTS, secure cookies) plus `whitenoise` for serving static files without needing a separate nginx static-file mount. `prod.py` also refuses to start if `EMAIL_BACKEND` is still the console backend (§6) — a startup failure is the right outcome there, since the alternative is a deploy that appears healthy while silently printing every notification to stdout.
 
 ### `urls.py`
 The root URL table. Each `path(...)/include(...)` line maps a URL prefix to an app's own `urls.py` (see §4–6 below for what's inside each). Two entries aren't tied to a project app:
@@ -220,6 +221,17 @@ if led_affectation_ids:
 return qs.filter(demandeur=user)
 ```
 `user.affectations_dirigees` is the reverse accessor Django auto-generates from `Affectation.chef`'s `related_name` — if the logged-in user chairs one or more affectations, they additionally see every ticket submitted by employees in those affectations (not just their own), which is what lets a chef actually find the tickets waiting on their approval. This is a queryset-level filter, same enforcement principle as the original staff/non-staff split — visibility is enforced at the database-query layer, not hidden in the UI.
+
+### `notifications.py` + `signals.py` — emailing the IT department
+An email is sent to the addresses in `TICKET_NOTIFICATION_EMAILS` every time an employee files a new intervention. Three design choices are worth knowing:
+
+- **The hook is a `post_save` signal, not a call in `perform_create()`.** Putting it in the signal (registered from `TicketsConfig.ready()`) means creation is covered wherever it happens — the public API, a manager action, a data import, the management shell — so a second creation path can't quietly skip the notification. The receiver is gated on `created=True`, which is what makes it single-fire: the entire approval workflow mutates the row many times over, and each of those `save()` calls re-enters `post_save` with `created=False`. It's also safe against a ticket explicitly reset back to `nouveau`, which re-enters `post_save` with `created=False` too.
+- **Nothing in the path can raise.** `notify_new_intervention()` wraps `send_mail()` in a bare `except` that logs a warning and returns `False`; the receiver wraps *that* in a second guard. This is not defensive padding — a `post_save` receiver that raises rolls back the enclosing transaction, so an unreachable SMTP relay would take the employee's ticket down with it. Same "optional integration" contract as `apps/tickets/llm.py`: a blank recipient list makes the feature no-op silently.
+- **Delivery is synchronous**, because the project has no task queue. `EMAIL_TIMEOUT` (10s) bounds how long a dead relay can hold the request thread; if notification volume justifies it, moving this to Celery is the natural next step and nothing else here would change. Note `bulk_create()` bypasses signals entirely, so bulk imports don't notify.
+
+The email is plain text: ticket number, receipt time, status, the demandeur's name/matricule/email/affectation, the equipment if one was named, the description truncated to 400 characters, and a link to `/history` (the SPA has no per-ticket route — detail opens in a modal, per §9 — so linking to a ticket-specific URL would 404).
+
+Configuration is entirely env-driven in `settings/base.py` (`EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_TIMEOUT`, `DEFAULT_FROM_EMAIL`, `TICKET_NOTIFICATION_EMAILS`, `FRONTEND_BASE_URL`). Two deliberate guards: the backend defaults to the **console** backend, so a developer sees mail in `docker compose logs` without configuring anything, and `settings/prod.py` raises `ImproperlyConfigured` at startup if `EMAIL_BACKEND` is *still* the console one — otherwise a production deploy would quietly print notifications to stdout while the IT manager waits for mail that never arrives. For a Workspace or O365 account, `EMAIL_HOST_USER`/`EMAIL_HOST_PASSWORD` should be a `caar.dz` account with an app password, and `DEFAULT_FROM_EMAIL` must be an address that relay is allowed to send as.
 
 ---
 

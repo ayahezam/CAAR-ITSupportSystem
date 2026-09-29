@@ -11,12 +11,16 @@ class EmployeAdmin(UserAdmin):
     list_filter = ("statut", "is_staff", "affectation")
     search_fields = ("matricule", "nom", "prenom", "email_entreprise")
     ordering = ("nom",)
+    # is_active is a mirror of `statut`, kept in step by the pre_save receiver in
+    # signals.py. Read-only here so /admin/ offers one control for "can this person
+    # use the system" instead of two that silently disagree.
+    readonly_fields = ("is_active",)
 
     fieldsets = (
         (None, {"fields": ("matricule", "email_entreprise", "password")}),
-        ("Infos personnelles", {"fields": ("nom", "prenom", "statut")}),
+        ("Infos personnelles", {"fields": ("nom", "prenom", "statut", "is_active")}),
         ("Affectation", {"fields": ("poste", "affectation", "bureau")}),
-        ("Permissions", {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
+        ("Permissions", {"fields": ("is_staff", "is_superuser", "groups", "user_permissions")}),
     )
     add_fieldsets = (
         (None, {

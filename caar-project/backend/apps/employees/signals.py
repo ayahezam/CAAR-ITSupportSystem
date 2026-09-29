@@ -6,6 +6,25 @@ from .models import Employe, HistoriqueAffectation, HistoriqueBureau, Historique
 
 
 @receiver(pre_save, sender=Employe)
+def sync_statut_to_is_active(sender, instance, **kwargs):
+    """
+    `statut` ("A"/"I") is the HR field an admin edits; `is_active` is the flag
+    Django's own auth machinery reads -- ModelBackend.user_can_authenticate()
+    at login, and SimpleJWT's JWTAuthentication.get_user() on *every* request,
+    so clearing it also revokes tokens already in the wild.
+
+    Nothing kept the two in step, so an employee set to "Inactif" in /admin/
+    could still sign in and keep working off an existing token. Make `statut`
+    the single source of truth and derive the flag from it: one control to
+    flip, and no way for the two to disagree.
+
+    Anything that isn't exactly ACTIF resolves to inactive, so an unexpected
+    or blank value locks the account out rather than letting it through.
+    """
+    instance.is_active = instance.statut == Employe.Statut.ACTIF
+
+
+@receiver(pre_save, sender=Employe)
 def track_employe_changes(sender, instance, **kwargs):
     """
     Every time an employee's poste/affectation/bureau changes, write a row

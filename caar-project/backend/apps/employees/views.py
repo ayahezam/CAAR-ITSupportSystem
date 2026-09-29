@@ -210,12 +210,22 @@ class GoogleLoginView(APIView):
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages[0]}, status=status.HTTP_403_FORBIDDEN)
 
-        try:
-            employe = Employe.objects.get(email_entreprise__iexact=email, is_active=True)
-        except Employe.DoesNotExist:
+        # Look the employee up by address first, then decide why they can't have a
+        # token, so a suspended account gets a real explanation instead of looking
+        # like the address is unknown. is_active is the flag SimpleJWT re-checks on
+        # every request, and the pre_save receiver in signals.py keeps it equal to
+        # "statut is A" -- but that only runs on save(), so a queryset.update() could
+        # desync the two. Both are required, which fails closed either way.
+        employe = Employe.objects.filter(email_entreprise__iexact=email).first()
+        if employe is None:
             return Response(
                 {"detail": "Aucun compte CAAR IT Desk associé à cette adresse email. Contactez la DSI."},
                 status=status.HTTP_404_NOT_FOUND,
+            )
+        if not employe.is_active or employe.statut != Employe.Statut.ACTIF:
+            return Response(
+                {"detail": "Votre compte est désactivé. Contactez la DSI."},
+                status=status.HTTP_403_FORBIDDEN,
             )
 
         refresh = RefreshToken.for_user(employe)
