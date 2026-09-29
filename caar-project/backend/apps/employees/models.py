@@ -2,6 +2,8 @@ from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, Permis
 from django.db import models
 from smart_selects.db_fields import ChainedForeignKey
 
+from apps.common.validators import validate_email_domain
+
 
 class Poste(models.Model):
     code_poste = models.AutoField(primary_key=True)
@@ -57,9 +59,15 @@ class EmployeManager(BaseUserManager):
     def create_user(self, matricule, email_entreprise, nom, prenom, password=None, **extra):
         if not email_entreprise:
             raise ValueError("Email is required")
+        email_entreprise = self.normalize_email(email_entreprise)
+        # create_user() never runs full_clean(), so the field validator on
+        # email_entreprise doesn't fire here -- this is what keeps
+        # create_accounts.py / seed_data.py / createsuperuser on the same
+        # allowed domain as the admin forms.
+        validate_email_domain(email_entreprise)
         user = self.model(
             matricule=matricule,
-            email_entreprise=self.normalize_email(email_entreprise),
+            email_entreprise=email_entreprise,
             nom=nom,
             prenom=prenom,
             **extra,
@@ -80,7 +88,10 @@ class Employe(AbstractBaseUser, PermissionsMixin):
         INACTIF = "I", "Inactif"
 
     matricule = models.CharField(max_length=7, primary_key=True)
-    email_entreprise = models.EmailField(unique=True)
+    # The allowed-domain check rides on the field itself so every path that
+    # validates an Employe (Django Admin, ModelForms, DRF serializers) picks
+    # it up for free; see apps/common/validators.py.
+    email_entreprise = models.EmailField(unique=True, validators=[validate_email_domain])
     nom = models.CharField(max_length=100)
     prenom = models.CharField(max_length=100)
     statut = models.CharField(max_length=1, choices=Statut.choices, default=Statut.ACTIF)

@@ -7,4 +7,5 @@ django-cors-headers
 python-dotenv
 django-smart-selects
 google-auth
+google-auth-oauthlib
 requests

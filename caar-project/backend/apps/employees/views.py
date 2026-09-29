@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
 from rest_framework import permissions, status, viewsets
@@ -6,8 +7,10 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView
 
 from apps.common.permissions import IsITManager, IsITStaff
+from apps.common.validators import validate_email_domain
 
 from .models import (
     Affectation,
@@ -124,6 +127,31 @@ class HistoriqueViewSet(viewsets.ViewSet):
         return Response(entries)
 
 
+class CaarTokenObtainPairView(TokenObtainPairView):
+    """
+    SimpleJWT's stock token view with one extra rule: the submitted address
+    must sit on an allowed domain (caar.dz by default). The check runs before
+    the account is looked up, so a foreign address gets the same rejection
+    whether or not it exists -- the endpoint never becomes an oracle for
+    which emails are registered.
+
+    Emits a plain {"detail": ...} body like GoogleLoginView, because that's
+    what the login page reads for its error banner.
+    """
+
+    def post(self, request, *args, **kwargs):
+        data = request.data if isinstance(request.data, dict) else {}
+        email = data.get(Employe.USERNAME_FIELD)
+        if email:
+            try:
+                validate_email_domain(email)
+            except DjangoValidationError as exc:
+                return Response({"detail": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
+        # No address (or a non-dict body) -- let the serializer report it as
+        # the missing field it is rather than as a domain problem.
+        return super().post(request, *args, **kwargs)
+
+
 class GoogleLoginView(APIView):
     """
     "Sign in with Google" -- alongside, not instead of, the password login.
@@ -132,6 +160,11 @@ class GoogleLoginView(APIView):
     ours) obtained from Google Identity Services. We verify it was really
     issued by Google for *our* OAuth client, optionally restrict it to a
     configured Workspace domain, then look up the matching Employe by email.
+
+    The email Google reports must also sit on an allowed domain (caar.dz by
+    default) -- see apps/common/validators.py. That check is on the email
+    rather than on the "hd" claim because "hd" is simply absent from personal
+    Google accounts, which would otherwise sail past a Workspace-only check.
 
     We never create an Employe here: accounts are still provisioned by IT
     with a matricule/poste/affectation first (see EmployeViewSet docstring),
@@ -171,6 +204,11 @@ class GoogleLoginView(APIView):
                 {"detail": "L'adresse email de ce compte Google n'est pas vérifiée."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        try:
+            validate_email_domain(email)
+        except DjangoValidationError as exc:
+            return Response({"detail": exc.messages[0]}, status=status.HTTP_403_FORBIDDEN)
 
         try:
             employe = Employe.objects.get(email_entreprise__iexact=email, is_active=True)

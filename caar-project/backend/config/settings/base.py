@@ -76,6 +76,12 @@ DATABASES = {
     }
 }
 
+# Only addresses on these domains may hold an account or sign in -- enforced
+# by apps/common/validators.validate_email_domain, wired onto
+# Employe.email_entreprise (Django Admin, forms, serializers) and called by
+# both login views. Set to an empty value to lift the restriction entirely.
+ALLOWED_EMAIL_DOMAINS = os.environ.get("ALLOWED_EMAIL_DOMAINS", "caar.dz").split(",")
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -121,9 +127,11 @@ CORS_ALLOWED_ORIGINS = os.environ.get("CORS_ALLOWED_ORIGINS", "http://localhost:
 # "Sign in with Google" -- verifies a Google ID token server-side and maps it
 # onto an existing Employe by email; see apps/employees/views.py GoogleLoginView.
 GOOGLE_OAUTH_CLIENT_ID = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "")
-# Restrict accepted Google accounts to this Workspace domain (e.g. "caar.dz").
-# Left blank, any verified Google email is accepted as long as it matches an
-# existing employee record.
+# Optional *extra* restriction on the Google account's hosted domain (the
+# "hd" claim, e.g. a Workspace-managed caar.dz), on top of the
+# ALLOWED_EMAIL_DOMAINS check GoogleLoginView already applies to the email
+# itself. Left blank, any verified Google email on an allowed domain is
+# accepted as long as it matches an existing employee record.
 GOOGLE_WORKSPACE_DOMAIN = os.environ.get("GOOGLE_WORKSPACE_DOMAIN", "")
 
 

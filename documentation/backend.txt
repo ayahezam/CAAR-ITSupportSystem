@@ -227,7 +227,15 @@ return qs.filter(demandeur=user)
 
 Two independent auth mechanisms are configured, serving different clients:
 
-**JWT (`rest_framework_simplejwt`)** — for the real frontend and any programmatic client. Flow: `POST /api/auth/login/` with `email_entreprise`/`password` → `TokenObtainPairView` (from root `urls.py`) authenticates against `Employe.USERNAME_FIELD` → returns `{access, refresh}`. Every subsequent request carries `Authorization: Bearer <access>`; `JWTAuthentication` (in `DEFAULT_AUTHENTICATION_CLASSES`) decodes it, reads the `matricule` claim (per the `USER_ID_CLAIM` override), and looks up `Employe.objects.get(matricule=...)` to populate `request.user`. `access` expires after 8 hours; `POST /api/auth/refresh/` exchanges a valid `refresh` token for a new `access` without re-entering a password.
+**JWT (`rest_framework_simplejwt`)** — for the real frontend and any programmatic client. Flow: `POST /api/auth/login/` with `email_entreprise`/`password` → `CaarTokenObtainPairView` (from root `urls.py`) authenticates against `Employe.USERNAME_FIELD` → returns `{access, refresh}`. Every subsequent request carries `Authorization: Bearer <access>`; `JWTAuthentication` (in `DEFAULT_AUTHENTICATION_CLASSES`) decodes it, reads the `matricule` claim (per the `USER_ID_CLAIM` override), and looks up `Employe.objects.get(matricule=...)` to populate `request.user`. `access` expires after 8 hours; `POST /api/auth/refresh/` exchanges a valid `refresh` token for a new `access` without re-entering a password.
+
+**Email domain restriction** — accounts only exist, and only sign in, on the domains listed in `ALLOWED_EMAIL_DOMAINS` (`caar.dz` by default). One validator, `validate_email_domain` in `apps/common/validators.py`, is the single source of truth, deliberately applied at each layer that can be reached independently (the same "duplicate on purpose" principle used elsewhere in this codebase):
+
+- **On the model field** — `Employe.email_entreprise` carries it in `validators=[...]`, so Django Admin, `ModelForm`s and DRF `ModelSerializer`s all enforce it via `full_clean()` without any of them knowing the rule exists. Covered by migration `employees/0005_alter_employe_email_entreprise.py`. Note this is a *Python-level* validator: `Employe.objects.filter(...).save()` still bypasses it, the same caveat that applies to every other `clean()` in this project.
+- **In `EmployeManager.create_user`** — `create_user()` never calls `full_clean()`, so the field validator doesn't fire for programmatic creation. This is what keeps `manage.py createsuperuser`, `create_accounts.py`, `create_agence_chef.py` and `seed_data.py` on the same domain as the admin forms. It raises `django.core.exceptions.ValidationError`, which `createsuperuser` converts into a clean CLI error rather than a traceback.
+- **In both login views** — `CaarTokenObtainPairView` and `GoogleLoginView` call the validator directly, because neither builds an `Employe` instance, so the field validator is never in their path. The password check runs *before* the account lookup, so a foreign address is rejected identically whether or not it exists — the endpoint is not an oracle for which emails are registered. `GoogleLoginView` checks the email Google reports rather than only the `hd` claim, since `hd` is simply absent from personal Google accounts; `GOOGLE_WORKSPACE_DOMAIN` remains as an optional extra restriction on top.
+
+The comparison is on the exact domain and is case-insensitive, so `Foo@CAAR.DZ` passes and near-misses (`sub.caar.dz`, `evil.caar.dz.co`) do not. Set `ALLOWED_EMAIL_DOMAINS` to an empty value to lift the restriction entirely.
 
 **Session auth (`rest_framework.authentication.SessionAuthentication`)** — purely a development convenience, powering the "Log in" link inside DRF's browsable API pages (visiting any `/api/...` URL directly in a browser). Uses Django's ordinary cookie-based session, the same mechanism `/admin/` uses. `/api-auth/login/` and `/api-auth/logout/` (from `include("rest_framework.urls")`) are the login/logout views themselves.
 
@@ -244,6 +252,8 @@ Both authentication classes are checked on every request; DRF tries each in orde
 - `IsChefOfDemandeur` → object-level check comparing `obj.demandeur.affectation.chef_id` to the requester — deliberately scoped to *that specific ticket's* chef, not "any chef" and not IT staff; gates the `/validate_chef/` and `/reject_chef/` ticket actions (§6)
 
 **`pagination.py`** — `StandardPagination` (20 items/page, capped at 100 via `max_page_size` even if a client requests more) is set as the DRF-wide default, which is why every list endpoint's response is wrapped in `{"count", "next", "previous", "results"}` rather than a bare array.
+
+**`validators.py`** — `validate_email_domain`, the single allowed-domain check described in §7. It reads `ALLOWED_EMAIL_DOMAINS` on every call rather than at import time, so it works as a Django field validator and is overridable per environment (or in tests) without being re-imported.
 
 ---
 
