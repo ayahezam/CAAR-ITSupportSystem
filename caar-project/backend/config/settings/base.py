@@ -9,7 +9,14 @@ load_dotenv(BASE_DIR.parent / ".env")
 
 SECRET_KEY = os.environ.get("SECRET_KEY", "insecure-dev-key")
 DEBUG = os.environ.get("DEBUG", "0") == "1"
-ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+# Stripped because this is hand-edited in .env: "caar.dz, 192.168.1.10" would
+# otherwise yield " 192.168.1.10", match nothing, and fail as a confusing
+# "Bad Request" on the host that looks perfectly correct in the file.
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if host.strip()
+]
 # Only needed when the browser talks to Django on a different origin than the one
 # it loaded the page from. In production nginx serves the API on the same host
 # as the React app, so this can stay empty.
