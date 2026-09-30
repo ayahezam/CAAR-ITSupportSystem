@@ -96,13 +96,52 @@ openssl rand -base64 50
 | `DEBUG` | `0` — anything else runs Django's dev server instead of gunicorn and skips static collection |
 | `SECRET_KEY` | the output of the command above |
 | `DJANGO_SETTINGS_MODULE` | `config.settings.prod` |
-| `ALLOWED_HOSTS` | the domain and IP people will type, e.g. `caar.dz,192.168.1.10` — a mismatch here shows Django's "Bad Request" page |
+| `ALLOWED_HOSTS` | see below |
 | `POSTGRES_DB` / `POSTGRES_USER` | e.g. `caar_db` / `caar_user` |
 | `POSTGRES_PASSWORD` | a strong password, **different from** the dev one |
 | `ALLOWED_EMAIL_DOMAINS` | `caar.dz` |
 | `SECURE_SSL_REDIRECT` | `0` for now, `1` after HTTPS is live (Step 8) |
 | `SECURE_HSTS_SECONDS` | `0` for now, `31536000` after HTTPS is live |
 | `EMAIL_STRICT` | `0` for now, `1` once mail credentials exist (Step 9) |
+
+### `ALLOWED_HOSTS`
+
+Django checks the `Host` header of every request against this list, and nginx
+forwards the browser's `Host` through untouched. So the rule is simple: **list
+every hostname people might actually type.**
+
+Start with this while DNS is still being sorted out:
+
+```bash
+ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.10
+```
+
+- `192.168.1.10` — the server's **internal** address. From inside the office you
+  reach it at this address, not the public one (the public IP only works from
+  outside, and only if the router is set up for port forwarding).
+- `localhost,127.0.0.1` — keep these permanently. The verification commands in
+  Step 6 run on the server itself and send `Host: localhost`; any future
+  monitoring or health check on the box will too. They cost nothing.
+
+Once the domain resolves, add it:
+
+```bash
+ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.10,caar.dz
+```
+
+The **public IP is not needed** once the domain works — nobody types it, and the
+domain is what reaches Django in the `Host` header. Add it anyway if you expect
+someone to browse by IP from outside; it is harmless.
+
+Two details that catch people:
+
+- Write `.caar.dz` **with the leading dot** rather than `caar.dz` if the site may
+  be reached at several subdomains (`helpdesk.caar.dz`, `support.caar.dz`). A
+  leading dot matches the domain and everything under it; without it, only the
+  exact name matches.
+- Never write a port. Django strips it before comparing, so `caar.dz:443` would
+  never match — and `caar.dz` on port 443 is covered already.
+
 
 Leave `CSRF_TRUSTED_ORIGINS` and `CORS_ALLOWED_ORIGINS` empty: nginx serves the
 API on the same origin as the app, so neither is needed. Leave `GOOGLE_*` and
