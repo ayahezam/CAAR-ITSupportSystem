@@ -1,3 +1,11 @@
-Django>=5.1,<6.0
-djangorestframework>=3.15,<4.0
-psycopg[binary]>=3.2,<4.0
+Django>=5.0,<5.1
+djangorestframework
+djangorestframework-simplejwt
+psycopg[binary]
+django-filter
+django-cors-headers
+python-dotenv
+django-smart-selects
+google-auth
+google-auth-oauthlib
+requests

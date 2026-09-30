@@ -197,6 +197,9 @@ PostgreSQL
 
 PostgreSQL will remain internal to the Docker network and should not be directly exposed to the internet.
 
+The step-by-step procedure for the company server is in
+[documentation/DEPLOY_UBUNTU.md](documentation/DEPLOY_UBUNTU.md).
+
 ## Status
  **Under development**
 

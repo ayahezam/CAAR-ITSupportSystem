@@ -1,7 +1,4 @@
-from .base import *  # noqa: F401,F403
+from .base import *  # noqa
 
 DEBUG = True
-
-INSTALLED_APPS += [
-    "django_extensions",
-]
+INSTALLED_APPS += ["django_extensions"]  # noqa: F405

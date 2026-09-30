@@ -1,21 +1,31 @@
+# Base stack, shared by development and production. It deliberately contains
+# nothing that only makes sense on a laptop: no published ports, no bind mounts.
+# docker-compose.override.yml adds those for local development and is loaded
+# automatically; production passes -f explicitly, so it never sees them.
 services:
   db:
-    image: postgres:16
+    image: postgres:18-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-caar}
-      POSTGRES_USER: ${POSTGRES_USER:-caar}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-caar}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   backend:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-    env_file:
-      - ../.env
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    command: ["/app/entrypoint.sh"]
 
 volumes:
   pgdata:

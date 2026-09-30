@@ -1,11 +1,14 @@
+# Development only. Loaded automatically by `docker compose up`, and ignored as
+# soon as any -f flag is passed -- which is what keeps these ports and this bind
+# mount out of production.
 services:
   backend:
-    command: python manage.py runserver 0.0.0.0:8000
-    volumes:
-      - ./backend:/app
     ports:
       - "8000:8000"
-
+    environment:
+      - DJANGO_SETTINGS_MODULE=config.settings.dev
+    volumes:
+      - ./backend:/app
   db:
     ports:
       - "5432:5432"
