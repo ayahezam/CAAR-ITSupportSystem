@@ -1,6 +1,18 @@
+# Production overlay. Apply on top of the base file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Passing -f explicitly means docker-compose.override.yml (the dev file) is NOT
+# loaded: no published 8000/5432, no bind mount, the backend code is baked into
+# its image and PostgreSQL stays on the internal Docker network.
+
 services:
   db:
-    ports: []   # never expose the database outside the docker network in production
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   backend:
     build:
@@ -10,20 +22,36 @@ services:
     env_file: .env
     environment:
       - DJANGO_SETTINGS_MODULE=config.settings.prod
-    volumes: []  # code is baked into the image in prod, not bind-mounted
-    command: ["/app/entrypoint.sh"]
 
   nginx:
-    image: nginx:1.27-alpine
-    restart: unless-stopped
+    # Builds the React bundle and serves it alongside the API.
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
     depends_on:
       - backend
     ports:
       - "80:80"
       - "443:443"
     volumes:
-      - ./nginx/conf.d:/etc/nginx/conf.d:ro
-      - static_volume:/app/staticfiles:ro
+      # Only used once TLS is enabled; harmless (an empty dir) before that.
+      - acme_webroot:/var/www/certbot
+      - letsencrypt:/etc/letsencrypt:ro
+
+  # Renewal loop for the certificate. Behind a profile so plain `up` never
+  # starts it: run it explicitly with `--profile tls`.
+  certbot:
+    image: certbot/certbot:latest
+    profiles: ["tls"]
+    volumes:
+      - acme_webroot:/var/www/certbot
+      - letsencrypt:/etc/letsencrypt
+    entrypoint: >
+      sh -c "trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done"
 
 volumes:
-  static_volume:
+  acme_webroot:
+  letsencrypt:

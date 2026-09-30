@@ -1,6 +1,10 @@
 import axios from 'axios';
 
-const API_BASE_URL = 'http://localhost:8000/api';
+// Empty by default: a relative base makes the browser call the API on the same
+// origin that served the app, which is what nginx proxies on the server. Set
+// VITE_API_BASE_URL only when the API lives on another origin (e.g. during local
+// dev against a backend on localhost:8000).
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,

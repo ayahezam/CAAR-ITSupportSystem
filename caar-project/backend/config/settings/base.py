@@ -10,6 +10,20 @@ load_dotenv(BASE_DIR.parent / ".env")
 SECRET_KEY = os.environ.get("SECRET_KEY", "insecure-dev-key")
 DEBUG = os.environ.get("DEBUG", "0") == "1"
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+# Only needed when the browser talks to Django on a different origin than the one
+# it loaded the page from. In production nginx serves the API on the same host
+# as the React app, so this can stay empty.
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
+# nginx terminates TLS in front of Django and passes the real scheme in
+# X-Forwarded-Proto. Without trusting that header Django believes every request
+# arrived over plain http, which breaks https URL building and CSRF's Origin
+# check on the admin login form.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -94,7 +108,11 @@ TIME_ZONE = "Africa/Algiers"
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = "static/"
+# Must be absolute (leading slash): with a relative value the {% static %} tag
+# emits "static/admin/css/...", which the browser resolves against the current
+# page -- so /admin/login/ would ask for /admin/static/admin/css/... and get a
+# 404 instead of the admin stylesheet.
+STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

@@ -1,3 +1,7 @@
+# Base stack, shared by development and production. It deliberately contains
+# nothing that only makes sense on a laptop: no published ports, no bind mounts.
+# docker-compose.override.yml adds those for local development and is loaded
+# automatically; production passes -f explicitly, so it never sees them.
 services:
   db:
     image: postgres:18-alpine
@@ -16,12 +20,11 @@ services:
 
   backend:
     build: ./backend
+    restart: unless-stopped
     env_file: .env
     depends_on:
       db:
         condition: service_healthy
-    volumes:
-      - ./backend:/app
     command: ["/app/entrypoint.sh"]
 
 volumes:

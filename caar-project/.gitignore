@@ -8,6 +8,7 @@ staticfiles/
 venv/
 .venv/
 .env
+!.env.example
 .vscode/
 .idea/
 .DS_Store

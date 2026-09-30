@@ -1,0 +1,11 @@
+# Keep build contexts small and never ship local secrets into an image.
+.git
+.gitignore
+.env
+**/.env
+**/node_modules
+**/dist
+**/__pycache__
+**/*.py[cod]
+backend/staticfiles
+**/.DS_Store
