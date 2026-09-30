@@ -1,12 +1,7 @@
-from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
-from google.auth.transport import requests as google_requests
-from google.oauth2 import id_token as google_id_token
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.views import APIView
-from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from apps.common.permissions import IsITManager, IsITStaff
@@ -135,8 +130,8 @@ class CaarTokenObtainPairView(TokenObtainPairView):
     whether or not it exists -- the endpoint never becomes an oracle for
     which emails are registered.
 
-    Emits a plain {"detail": ...} body like GoogleLoginView, because that's
-    what the login page reads for its error banner.
+    Emits a plain {"detail": ...} body, because that's what the login page
+    reads for its error banner.
     """
 
     def post(self, request, *args, **kwargs):
@@ -150,83 +145,3 @@ class CaarTokenObtainPairView(TokenObtainPairView):
         # No address (or a non-dict body) -- let the serializer report it as
         # the missing field it is rather than as a domain problem.
         return super().post(request, *args, **kwargs)
-
-
-class GoogleLoginView(APIView):
-    """
-    "Sign in with Google" -- alongside, not instead of, the password login.
-
-    The frontend hands us the Google ID token (a JWT signed by Google, not
-    ours) obtained from Google Identity Services. We verify it was really
-    issued by Google for *our* OAuth client, optionally restrict it to a
-    configured Workspace domain, then look up the matching Employe by email.
-
-    The email Google reports must also sit on an allowed domain (caar.dz by
-    default) -- see apps/common/validators.py. That check is on the email
-    rather than on the "hd" claim because "hd" is simply absent from personal
-    Google accounts, which would otherwise sail past a Workspace-only check.
-
-    We never create an Employe here: accounts are still provisioned by IT
-    with a matricule/poste/affectation first (see EmployeViewSet docstring),
-    same as today -- Google Sign-In only replaces typing a password for an
-    account that already exists.
-    """
-
-    permission_classes = [permissions.AllowAny]
-
-    def post(self, request):
-        token = request.data.get("credential")
-        if not token:
-            return Response({"detail": "Jeton Google manquant."}, status=status.HTTP_400_BAD_REQUEST)
-
-        if not settings.GOOGLE_OAUTH_CLIENT_ID:
-            return Response(
-                {"detail": "La connexion Google n'est pas configurée sur ce serveur."},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
-
-        try:
-            idinfo = google_id_token.verify_oauth2_token(
-                token, google_requests.Request(), settings.GOOGLE_OAUTH_CLIENT_ID
-            )
-        except ValueError:
-            return Response({"detail": "Jeton Google invalide ou expiré."}, status=status.HTTP_400_BAD_REQUEST)
-
-        if settings.GOOGLE_WORKSPACE_DOMAIN and idinfo.get("hd") != settings.GOOGLE_WORKSPACE_DOMAIN:
-            return Response(
-                {"detail": "Ce compte Google n'appartient pas au domaine autorisé."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        email = idinfo.get("email")
-        if not email or not idinfo.get("email_verified"):
-            return Response(
-                {"detail": "L'adresse email de ce compte Google n'est pas vérifiée."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        try:
-            validate_email_domain(email)
-        except DjangoValidationError as exc:
-            return Response({"detail": exc.messages[0]}, status=status.HTTP_403_FORBIDDEN)
-
-        # Look the employee up by address first, then decide why they can't have a
-        # token, so a suspended account gets a real explanation instead of looking
-        # like the address is unknown. is_active is the flag SimpleJWT re-checks on
-        # every request, and the pre_save receiver in signals.py keeps it equal to
-        # "statut is A" -- but that only runs on save(), so a queryset.update() could
-        # desync the two. Both are required, which fails closed either way.
-        employe = Employe.objects.filter(email_entreprise__iexact=email).first()
-        if employe is None:
-            return Response(
-                {"detail": "Aucun compte CAAR IT Desk associé à cette adresse email. Contactez la DSI."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        if not employe.is_active or employe.statut != Employe.Statut.ACTIF:
-            return Response(
-                {"detail": "Votre compte est désactivé. Contactez la DSI."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        refresh = RefreshToken.for_user(employe)
-        return Response({"access": str(refresh.access_token), "refresh": str(refresh)})

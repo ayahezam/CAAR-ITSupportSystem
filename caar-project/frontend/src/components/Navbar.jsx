@@ -1,7 +1,8 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useSidebar } from '../context/SidebarContext';
-import { Bell, Search, User, ShieldCheck, Menu } from 'lucide-react';
+import { ShieldCheck, Menu } from 'lucide-react';
+import NotificationPanel from './NotificationPanel';
 
 export default function Navbar() {
   const { user, isChef, isITStaff, isITManager } = useAuth();
@@ -20,8 +21,8 @@ export default function Navbar() {
       top: 0,
       zIndex: 40
     }}>
-      {/* Search Input Placeholder */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+      {/* Mobile menu toggle */}
+      <div>
         <button
           onClick={toggle}
           className="mobile-menu-toggle"
@@ -40,42 +41,11 @@ export default function Navbar() {
         >
           <Menu size={20} />
         </button>
-        <div className="navbar-search" style={{ position: 'relative', width: '320px' }}>
-          <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-          <input
-            type="text"
-            className="form-input"
-            style={{ paddingLeft: '2.5rem', height: '38px', fontSize: '0.85rem', backgroundColor: '#f8fafc' }}
-            placeholder="Rechercher par ticket, intervenant, équipement..."
-          />
-        </div>
       </div>
 
       {/* Header Profile Badge */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
-        <button
-          style={{
-            background: 'none',
-            border: 'none',
-            color: 'var(--text-secondary)',
-            cursor: 'pointer',
-            padding: '0.4rem',
-            borderRadius: '50%',
-            position: 'relative'
-          }}
-          title="Notifications"
-        >
-          <Bell size={18} />
-          <span style={{
-            position: 'absolute',
-            top: '4px',
-            right: '4px',
-            width: '8px',
-            height: '8px',
-            backgroundColor: 'var(--caar-orange)',
-            borderRadius: '50%'
-          }} />
-        </button>
+        <NotificationPanel />
 
         <div style={{ height: '24px', width: '1px', backgroundColor: 'var(--border-light)' }} />
 
