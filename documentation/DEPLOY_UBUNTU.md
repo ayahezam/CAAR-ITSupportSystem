@@ -91,6 +91,25 @@ Now edit it. `nano .env` and change at least these:
 openssl rand -base64 50
 ```
 
+The output is one long line of 64 characters, e.g.
+`Zx8Kq2mNpL7vRtY1sWc9bF3gH5jD0aE6uI4oP8nQ2rT7vX1yB3cM5kF9gH2jL6nP4`. Paste it
+straight after `SECRET_KEY=` — no quotes, no spaces. The alphabet contains `/`,
+`+` and `=`, all of which are fine here.
+
+`config/settings/prod.py` refuses to start if this key is missing or still the
+placeholder, so a forgotten one is a failed boot with a clear message rather than
+a server quietly running on a secret published in this repository.
+
+After editing `.env`, always recreate the container rather than restarting it:
+
+```bash
+dprod up -d backend
+```
+
+`docker compose restart` reuses the existing container and keeps the old
+environment, so the new key (or new database password, or new mail settings)
+would be silently ignored.
+
 | Variable | Production value |
 |---|---|
 | `DEBUG` | `0` — anything else runs Django's dev server instead of gunicorn and skips static collection |
@@ -430,16 +449,21 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec nginx \
 ```
 
 **Backend restart-loops** — read the last error, it is almost always one of:
-`ImproperlyConfigured` for the console email backend with `EMAIL_STRICT=1`
-(set `EMAIL_STRICT=0` until credentials exist), or the database password in
-`.env` not matching what the `pgdata` volume was initialised with. Note that
-`POSTGRES_PASSWORD` is only read the *first* time the volume is created; changing
-it later does nothing to the existing database, and you must change the role's
-password inside the container instead:
+`ImproperlyConfigured` for an unset `SECRET_KEY`, `ImproperlyConfigured` for the
+console email backend with `EMAIL_STRICT=1` (set `EMAIL_STRICT=0` until
+credentials exist), or the database password in `.env` not matching what the
+`pgdata` volume was initialised with. Note that `POSTGRES_PASSWORD` is only read
+the *first* time the volume is created; changing it later does nothing to the
+existing database, and you must change the role's password inside the container
+instead:
 
 ```bash
 dprod exec db psql -U caar_user -d caar_db -c "ALTER USER caar_user WITH PASSWORD 'new-password';"
 ```
+
+**A `.env` change seems to have had no effect** — you restarted instead of
+recreating. `dprod restart` reuses the container and its old environment;
+`dprod up -d backend` picks the new values up.
 
 **Port 80 already in use** on the server — something else is listening. Find it
 with `sudo ss -ltnp | grep :80` and stop that service, or map nginx elsewhere and

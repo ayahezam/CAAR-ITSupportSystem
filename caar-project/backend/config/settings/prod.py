@@ -7,6 +7,18 @@ from .base import *  # noqa
 
 DEBUG = False
 
+# base.py falls back to a placeholder that is published in this repository. On
+# the company server that would mean anyone can forge session cookies and signed
+# values, so unlike the mail settings below there is no "do it later" state worth
+# allowing -- an unset key has to stop the boot rather than quietly weaken it.
+_INSECURE_KEY = "insecure-dev-key"
+if not SECRET_KEY or SECRET_KEY == _INSECURE_KEY:  # noqa: F405
+    raise ImproperlyConfigured(
+        "SECRET_KEY is unset or still the placeholder. Generate one with "
+        "`openssl rand -base64 50` and put it in .env. Changing it later signs "
+        "everyone out (sessions and refresh tokens stop validating)."
+    )
+
 # HTTPS is deliberately not switched on unconditionally. nginx terminates TLS in
 # front of Django, and until a certificate actually sits in front of this server,
 # forcing a redirect or pinning HSTS would lock everyone out of the admin over
