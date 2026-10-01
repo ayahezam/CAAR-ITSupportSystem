@@ -38,14 +38,6 @@ export const AuthProvider = ({ children }) => {
     return res.data;
   };
 
-  const loginWithGoogle = async (credential) => {
-    const res = await authAPI.loginWithGoogle(credential);
-    localStorage.setItem('access_token', res.data.access);
-    localStorage.setItem('refresh_token', res.data.refresh);
-    await fetchUserProfile();
-    return res.data;
-  };
-
   const logout = () => {
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
@@ -56,7 +48,6 @@ export const AuthProvider = ({ children }) => {
     user,
     loading,
     login,
-    loginWithGoogle,
     logout,
     fetchUserProfile,
     isChef: Boolean(user?.is_chef),

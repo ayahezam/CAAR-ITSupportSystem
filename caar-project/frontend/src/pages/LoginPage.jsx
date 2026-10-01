@@ -1,9 +1,8 @@
-import React, { useCallback, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import companyLogo from '../assets/OIP.jfif';
 import heroLogo from '../assets/hero.png';
-import GoogleSignInButton from '../components/GoogleSignInButton';
 import { Lock, Mail, ArrowRight, AlertCircle } from 'lucide-react';
 
 export default function LoginPage() {
@@ -11,9 +10,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
 
-  const { login, loginWithGoogle } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -31,24 +29,6 @@ export default function LoginPage() {
       setLoading(false);
     }
   };
-
-  const handleGoogleCredential = useCallback(async (credential) => {
-    setError(null);
-    setGoogleLoading(true);
-    try {
-      await loginWithGoogle(credential);
-      navigate('/');
-    } catch (err) {
-      const msg = err.response?.data?.detail || 'Connexion Google impossible. Veuillez réessayer.';
-      setError(msg);
-    } finally {
-      setGoogleLoading(false);
-    }
-  }, [loginWithGoogle, navigate]);
-
-  const handleGoogleError = useCallback((msg) => setError(msg), []);
-
-  const hasGoogleSignIn = Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
 
   return (
     <div style={{
@@ -163,20 +143,6 @@ export default function LoginPage() {
               {loading ? 'Vérification...' : 'Se connecter'} <ArrowRight size={18} />
             </button>
           </form>
-
-          {hasGoogleSignIn && (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', margin: '1.5rem 0' }}>
-                <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-light)' }} />
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>ou</span>
-                <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-light)' }} />
-              </div>
-
-              <div style={{ opacity: googleLoading ? 0.6 : 1, pointerEvents: googleLoading ? 'none' : 'auto' }}>
-                <GoogleSignInButton onCredential={handleGoogleCredential} onError={handleGoogleError} />
-              </div>
-            </>
-          )}
         </div>
 
         <div style={{ textAlign: 'center', marginTop: '1.75rem', color: 'var(--text-muted)', fontSize: '0.8rem' }}>

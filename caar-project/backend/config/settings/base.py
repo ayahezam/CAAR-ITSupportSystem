@@ -149,17 +149,6 @@ SIMPLE_JWT = {
 CORS_ALLOWED_ORIGINS = os.environ.get("CORS_ALLOWED_ORIGINS", "http://localhost:5173").split(",")
 
 
-# "Sign in with Google" -- verifies a Google ID token server-side and maps it
-# onto an existing Employe by email; see apps/employees/views.py GoogleLoginView.
-GOOGLE_OAUTH_CLIENT_ID = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "")
-# Optional *extra* restriction on the Google account's hosted domain (the
-# "hd" claim, e.g. a Workspace-managed caar.dz), on top of the
-# ALLOWED_EMAIL_DOMAINS check GoogleLoginView already applies to the email
-# itself. Left blank, any verified Google email on an allowed domain is
-# accepted as long as it matches an existing employee record.
-GOOGLE_WORKSPACE_DOMAIN = os.environ.get("GOOGLE_WORKSPACE_DOMAIN", "")
-
-
 # AI-assisted ticket triage (clarifying questions + repair/replace narrative)
 # via Groq's free-tier API -- see apps/tickets/llm.py. Left blank, both
 # features silently no-op (ticket submission/viewing work exactly as before).

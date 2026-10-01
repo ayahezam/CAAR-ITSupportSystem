@@ -60,8 +60,6 @@ api.interceptors.response.use(
 export const authAPI = {
   login: (email_entreprise, password) =>
     axios.post(`${API_BASE_URL}/auth/login/`, { email_entreprise, password }),
-  loginWithGoogle: (credential) =>
-    axios.post(`${API_BASE_URL}/auth/google/`, { credential }),
   getProfile: () => api.get('/employees/me/'),
   getEmployees: () => api.get('/employees/'),
 };
