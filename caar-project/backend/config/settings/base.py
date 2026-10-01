@@ -146,7 +146,14 @@ SIMPLE_JWT = {
 }
 
 
-CORS_ALLOWED_ORIGINS = os.environ.get("CORS_ALLOWED_ORIGINS", "http://localhost:5173").split(",")
+# Same empty-string pitfall as CSRF_TRUSTED_ORIGINS above: "".split(",") is
+# [""], not [] -- and corsheaders rejects that lone empty string outright
+# (corsheaders.E013), which is exactly what broke the prod container.
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("CORS_ALLOWED_ORIGINS", "http://localhost:5173").split(",")
+    if origin.strip()
+]
 
 
 # AI-assisted ticket triage (clarifying questions + repair/replace narrative)
